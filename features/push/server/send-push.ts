@@ -1,4 +1,4 @@
-import webpush, { WebPushError } from "web-push";
+import { sendNotification, WebPushError, type RequestOptions } from "web-push";
 import { prisma } from "@/prisma";
 import { loggableError } from "@/lib/errors";
 import { wantsPush, type PushCategory } from "../categories";
@@ -40,7 +40,7 @@ export async function sendPush(userIds: string[], category: PushCategory, payloa
     if (targets.length === 0) return { sent: 0, removed: 0, failed: 0 };
 
     const body = JSON.stringify(payload);
-    const options: webpush.RequestOptions = {
+    const options: RequestOptions = {
       TTL: TTL_SECONDS[category],
       urgency: category === "messages" || category === "callUps" ? "high" : "normal",
       vapidDetails: config,
@@ -53,7 +53,7 @@ export async function sendPush(userIds: string[], category: PushCategory, payloa
     await Promise.all(
       targets.map(async (sub) => {
         try {
-          await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, options);
+          await sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, options);
           delivered.push(sub.id);
         } catch (error) {
           const status = error instanceof WebPushError ? error.statusCode : undefined;
