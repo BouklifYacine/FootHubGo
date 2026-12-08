@@ -117,7 +117,7 @@ function AgendaList({ canManage, onCreate }: { canManage: boolean; onCreate: () 
   }, [data, kind, when]);
 
   return (
-    <div className="w-full max-w-3xl space-y-4">
+    <div className="w-full space-y-4">
       {/* One line on a phone too: it scrolls sideways instead of wrapping to a second row. */}
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-md:-mx-4 max-md:px-4 [&>*]:shrink-0">
         <SegmentedControl

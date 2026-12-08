@@ -44,7 +44,15 @@ export function SectionTitle({ children, action, className }: { children: ReactN
   );
 }
 
-/** Standard vertical rhythm of a page: header, then blocks separated by `gap-6`. */
+/**
+ * Standard frame and vertical rhythm of a page: header, then blocks separated by `gap-6`.
+ * Every page shares the same `max-w-5xl` frame, so titles line up from page to page. A narrower
+ * page (`className="max-w-3xl"`) stays aligned on the frame's left edge instead of being centered.
+ */
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6", className)}>{children}</div>;
+  return (
+    <div className="mx-auto w-full max-w-5xl">
+      <div className={cn("flex w-full flex-col gap-6", className)}>{children}</div>
+    </div>
+  );
 }

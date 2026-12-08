@@ -34,15 +34,15 @@ export function EventDetail({ eventId }: { eventId: string }) {
   const { data: myTeam } = useMyTeam();
   const [tab, setTab] = useState<"players" | "stats" | "minutes">("players");
 
-  if (isPending) return <LoadingState variant="detail" className="mx-auto max-w-3xl" />;
-  if (error) return <ErrorState error={error} onRetry={refetch} title="Événement introuvable" className="mx-auto max-w-3xl" />;
+  if (isPending) return <LoadingState variant="detail" className="mx-auto max-w-5xl" />;
+  if (error) return <ErrorState error={error} onRetry={refetch} title="Événement introuvable" className="mx-auto max-w-5xl" />;
 
   const heading = event.type === "TRAINING" ? event.title : event.opponent ? `Contre ${event.opponent}` : event.title;
   const isMatch = event.type !== "TRAINING";
   const isCoach = myTeam?.role === "COACH";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       <EventHeader event={event} />
 
       {(event.myCallUp || event.myAttendance) && (

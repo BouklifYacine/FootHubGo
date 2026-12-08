@@ -76,16 +76,17 @@ export function ClubAdminView() {
   const { data, isPending, error } = useClubAdmin();
 
   if (isPending) {
-    return <LoadingState variant="detail" className="mx-auto max-w-4xl" />;
+    return <LoadingState variant="detail" className="mx-auto max-w-5xl" />;
   }
   if (error) return <ErrorState error={error} />;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-8 pb-10">
+    <div className="mx-auto w-full max-w-5xl space-y-8 pb-10">
       <ClubInfo data={data} />
       {data.billing && <SupportProject billing={data.billing} />}
       <Sections data={data} />
       <Members data={data} />
+      {data.myRole === "OWNER" && <DeleteClubZone />}
     </div>
   );
 }
@@ -105,24 +106,16 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
 /* ---------- club ---------- */
 
 function ClubInfo({ data }: { data: ClubAdmin }) {
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [editing, setEditing] = useState(false);
   const { club } = data;
-  const close = (open: boolean) => !open && setDialog(null);
 
   return (
     <Panel
       title="Club"
       action={
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setDialog("edit")}>
-            <Pencil /> Modifier
-          </Button>
-          {data.myRole === "OWNER" && (
-            <Button variant="destructive" size="sm" onClick={() => setDialog("delete")}>
-              <Trash2 /> Supprimer
-            </Button>
-          )}
-        </div>
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <Pencil /> Modifier
+        </Button>
       }
     >
       <div className="flex items-center gap-4">
@@ -136,12 +129,36 @@ function ClubInfo({ data }: { data: ClubAdmin }) {
       </div>
       {club.description && <p className="text-sm text-muted-foreground">{club.description}</p>}
       <ClubFormDialog
-        open={dialog === "edit"}
-        onOpenChange={close}
+        open={editing}
+        onOpenChange={setEditing}
         club={{ name: club.name, description: club.description ?? "", visibility: club.visibility }}
       />
-      <DeleteClubDialog open={dialog === "delete"} onOpenChange={close} />
     </Panel>
+  );
+}
+
+/** OWNER only, at the bottom of the page: deleting the club is never one click away from "Modifier". */
+function DeleteClubZone() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-destructive/30 p-4 md:flex-row md:items-center md:justify-between md:p-6">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">Supprimer le club</h2>
+        <p className="text-sm text-muted-foreground">
+          Le club, ses sections et toutes leurs données sont supprimés définitivement.
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        onClick={() => setOpen(true)}
+      >
+        <Trash2 /> Supprimer le club
+      </Button>
+      <DeleteClubDialog open={open} onOpenChange={setOpen} />
+    </section>
   );
 }
 

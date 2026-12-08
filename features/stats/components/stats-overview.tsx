@@ -13,7 +13,12 @@ import { TeamPlayingTime } from "./team-playing-time";
 
 type Team = NonNullable<MyTeam["team"]>;
 
-const layout = "grid items-start gap-6 lg:grid-cols-3";
+/** From `lg`: the header as a band, then the radar and the detail side by side, at the same height. */
+const layout = "grid gap-6 lg:grid-cols-5";
+const span = { header: "lg:col-span-5", radar: "lg:col-span-2", list: "lg:col-span-3" };
+
+/** French plural: "1 but", "1,5 but", "2 buts". */
+const plural = (count: number, word: string) => `${count} ${word}${Math.abs(count) >= 2 ? "s" : ""}`;
 
 /** /app/stats: the team's season for the coach, the player's own season for a player. */
 export function StatsOverview() {
@@ -44,6 +49,7 @@ function TeamStatsView({ team }: { team: Team }) {
   return (
     <div className={layout}>
       <StatsHeader
+        className={span.header}
         name={team.name}
         image={team.logoUrl}
         caption={{ name: profile?.name ?? "", image: profile?.image }}
@@ -54,13 +60,14 @@ function TeamStatsView({ team }: { team: Team }) {
         ]}
       />
       <StatsRadar
+        className={span.radar}
         title="Statistiques de l'équipe"
         data={[
           { subject: "Victoires", value: normalize(stats.winRate, 100), label: `${stats.winRate}%` },
           {
             subject: "Pts extérieur",
             value: normalize(stats.awayAvgPoints, 3),
-            label: `${stats.awayAvgPoints} pts (max 3)`,
+            label: `${plural(stats.awayAvgPoints, "pt")} / match`,
           },
           { subject: "Buts / match", value: normalize(stats.avgGoalsFor, 5), label: `${stats.avgGoalsFor}` },
           { subject: "Clean sheets", value: normalize(stats.cleanSheetRate, 100), label: `${stats.cleanSheetRate}%` },
@@ -68,16 +75,17 @@ function TeamStatsView({ team }: { team: Team }) {
             subject: "Défense",
             // Fewer goals conceded = better: 0 conceded per match fills the axis
             value: normalize(3.5 - stats.avgGoalsAgainst, 3.5),
-            label: `${stats.avgGoalsAgainst} buts encaissés / match`,
+            label: `${plural(stats.avgGoalsAgainst, "but")} encaissé${Math.abs(stats.avgGoalsAgainst) >= 2 ? "s" : ""} / match`,
           },
           {
             subject: "Pts domicile",
             value: normalize(stats.homeAvgPoints, 3),
-            label: `${stats.homeAvgPoints} pts (max 3)`,
+            label: `${plural(stats.homeAvgPoints, "pt")} / match`,
           },
         ]}
       />
       <StatList
+        className={span.list}
         columns={[
           [
             { label: "Total matchs", value: stats.matches },
@@ -104,7 +112,7 @@ function TeamStatsView({ team }: { team: Team }) {
           ],
         ]}
       />
-      <TeamPlayingTime teamId={team.id} className="lg:col-span-3" />
+      <TeamPlayingTime teamId={team.id} className={span.header} />
     </div>
   );
 }
@@ -130,6 +138,7 @@ function PlayerStatsView({ team }: { team: Team }) {
   return (
     <div className={layout}>
       <StatsHeader
+        className={span.header}
         name={name}
         image={profile?.image}
         caption={{ name: team.name, image: team.logoUrl }}
@@ -140,6 +149,7 @@ function PlayerStatsView({ team }: { team: Team }) {
         ]}
       />
       <StatsRadar
+        className={span.radar}
         title={name}
         data={[
           { subject: "Note moyenne", value: normalize(stats.avgRating, 10), label: `${stats.avgRating} / 10` },
@@ -150,6 +160,7 @@ function PlayerStatsView({ team }: { team: Team }) {
         ]}
       />
       <StatList
+        className={span.list}
         columns={[
           [
             { label: "Total matchs", value: stats.matches },
