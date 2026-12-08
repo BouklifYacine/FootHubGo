@@ -26,7 +26,10 @@ export function MessageList({ conversationId, myId, showSenders, typingNames }: 
   const announcement = lastIncoming && !lastIncoming.deletedForAll ? `${lastIncoming.senderName} : ${lastIncoming.content}` : "";
 
   // Follow the newest message (not when older pages are prepended).
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [lastId, typingNames.length]);
+  // Braces: recent browsers make scrollIntoView return a Promise, which React would call as the cleanup.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [lastId, typingNames.length]);
 
   if (isLoading) return <LoadingState rows={4} className="flex-1 p-4" />;
 

@@ -13,6 +13,7 @@ import { InstallAppCard } from "@/features/push/components/install-app-card";
 import { useReplayTour } from "@/features/onboarding/hooks/use-tours";
 import { useProfile } from "@/features/settings/hooks/use-profile";
 import { badgeLabel, badgeText, useNavigation } from "./use-navigation";
+import { initials } from "@/lib/format";
 
 /** The "Plus" tab: every page that is not a bottom tab, the theme, the tutorial and sign-out. */
 export function MoreMenu() {
@@ -32,7 +33,7 @@ export function MoreMenu() {
       >
         <Avatar className="size-12">
           <AvatarImage src={profile?.image ?? undefined} alt="" />
-          <AvatarFallback className="bg-muted">{name[0]?.toUpperCase()}</AvatarFallback>
+          <AvatarFallback className="bg-muted">{initials(name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{name || "Mon profil"}</p>
@@ -93,7 +94,8 @@ export function MoreMenu() {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    // Hidden when its content renders nothing (e.g. « Mes sections » with a single section): no orphan title.
+    <section className="space-y-2 has-[>h2:last-child]:hidden">
       <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2>
       {children}
     </section>

@@ -47,7 +47,7 @@ export function AgendaEventCard({ event, isPast }: { event: EventListItem; isPas
             )}
           </p>
           <div className="flex flex-wrap items-center gap-1 pt-0.5">
-            <Badge className={type.badgeClass}>{type.label}</Badge>
+            {heading !== type.label && <Badge className={type.badgeClass}>{type.label}</Badge>}
             {event.isClubEvent && <Badge variant="outline">Tout le club</Badge>}
             {event.motmVote && !event.motmVote.hasVoted && (
               <Badge variant="warning">

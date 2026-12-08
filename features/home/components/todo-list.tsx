@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BarChart3, CalendarCheck, Car, ChevronRight, Dumbbell, Send, Trophy, UserPlus, type LucideIcon } from "lucide-react";
 import { SectionTitle } from "@/components/app/page-header";
 import { formatDayLabel, formatTime } from "@/lib/format";
+import { MOTM_ANCHOR } from "@/features/motm/rules";
 import type { HomeData } from "../types";
 
 type Item = { key: string; href: string; icon: LucideIcon; title: string; detail: string; tone: "warning" | "info" | "muted" };
@@ -23,7 +24,7 @@ export function TodoList({ todo }: { todo: HomeData["todo"] }) {
     })),
     ...todo.motmVotes.map((event) => ({
       key: `motm-${event.id}`,
-      href: `/app/events/${event.id}`,
+      href: `/app/events/${event.id}#${MOTM_ANCHOR}`,
       icon: Trophy,
       title: `Homme du match : ${nameOf(event)}`,
       detail: `Vote avant ${formatDayLabel(event.closesAt).toLowerCase()} à ${formatTime(event.closesAt)}`,

@@ -13,8 +13,9 @@ import { signInSchema } from "../schemas";
 import { FormError, OrSeparator, TermsNotice } from "./auth-layout";
 import { PasswordField } from "./password-field";
 import { SocialSignInButtons } from "./social-sign-in-buttons";
+import { signInMethodsLabel, type SocialProviderId } from "../social-providers";
 
-export function SignInForm({ next = "/app" }: { next?: string }) {
+export function SignInForm({ next = "/app", socialProviders }: { next?: string; socialProviders: SocialProviderId[] }) {
   const router = useRouter();
   const [error, setError] = useState("");
   useEffect(resetPushSync, []);
@@ -36,11 +37,11 @@ export function SignInForm({ next = "/app" }: { next?: string }) {
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Se connecter</CardTitle>
-          <CardDescription>Avec Google, GitHub ou ton email.</CardDescription>
+          <CardDescription>{signInMethodsLabel(socialProviders)}.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <SocialSignInButtons mode="sign-in" next={next} />
-          <OrSeparator />
+          <SocialSignInButtons mode="sign-in" providers={socialProviders} next={next} />
+          {socialProviders.length > 0 && <OrSeparator />}
           <form
             className="grid gap-6"
             onSubmit={(e) => {

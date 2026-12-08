@@ -79,7 +79,7 @@ export function ConversationSidebar({ conversations, myId, selectedId, onSelect,
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-semibold">{c.name}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{formatActivity(c.updatedAt)}</span>
+                        {c.lastMessage && <span className="shrink-0 text-xs text-muted-foreground">{formatActivity(c.updatedAt)}</span>}
                       </div>
                       <p className="truncate text-xs text-muted-foreground">
                         {c.lastMessage

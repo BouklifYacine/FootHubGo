@@ -16,6 +16,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { signOutAndRedirect, useSession } from "@/lib/auth-client";
 import { useProfile } from "@/features/settings/hooks/use-profile";
 import { BrandMark } from "@/components/app/brand-mark";
+import { initials } from "@/lib/format";
 
 const links = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
@@ -70,7 +71,7 @@ function UserMenu({ name }: { name: string }) {
           <Menu className="md:hidden" />
           <Avatar className="hidden cursor-pointer border border-purple-600 transition-transform hover:scale-110 md:flex">
             <AvatarImage src={profile?.image ?? undefined} alt={name} />
-            <AvatarFallback>{name[0]?.toUpperCase()}</AvatarFallback>
+            <AvatarFallback>{initials(name)}</AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>

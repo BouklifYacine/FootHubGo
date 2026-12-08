@@ -144,7 +144,8 @@ function ManageEvent({ event }: { event: EventDetailData }) {
       <Button variant="outline" className="flex-1 md:flex-none" onClick={() => setEditing(true)}>
         <Pencil /> Modifier
       </Button>
-      <Button variant="outline" className="flex-1 text-destructive md:flex-none" disabled={deleteEvent.isPending} onClick={remove}>
+      {/* Rare and destructive: quieter than « Modifier » (the confirmation dialog stays). */}
+      <Button variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={deleteEvent.isPending} onClick={remove}>
         <Trash2 /> Supprimer
       </Button>
       <EventFormDialog open={editing} onOpenChange={setEditing} event={event} />

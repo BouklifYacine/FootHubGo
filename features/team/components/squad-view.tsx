@@ -37,7 +37,13 @@ export function SquadView() {
     <Page>
       <PageHeader
         title="Équipe"
-        description={`${team.displayName} · ${sectionCategoryLabels[team.category]} · ${teamLevelLabels[team.level]} · ${data.members.length} membre${data.members.length > 1 ? "s" : ""}`}
+        description={
+          <>
+            {/* Mobile: the top bar already shows the club and the section. */}
+            <span className="max-md:hidden">{team.displayName} · </span>
+            {sectionCategoryLabels[team.category]} · {teamLevelLabels[team.level]} · {data.members.length} membre{data.members.length > 1 ? "s" : ""}
+          </>
+        }
         actions={
           canManage && (
             <Button onClick={() => setInviteOpen(true)} >

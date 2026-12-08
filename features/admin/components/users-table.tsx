@@ -1,6 +1,6 @@
 "use client";
 
-import { formatNumericDate } from "@/lib/format";
+import { formatNumericDate, initials } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -56,7 +56,7 @@ export function UsersTable({
                 <div className="flex items-center gap-2">
                   <Avatar className="size-8">
                     <AvatarImage src={user.image ?? undefined} alt={user.name} />
-                    <AvatarFallback>{user.name[0]?.toUpperCase()}</AvatarFallback>
+                    <AvatarFallback>{initials(user.name)}</AvatarFallback>
                   </Avatar>
                   {user.name}
                 </div>

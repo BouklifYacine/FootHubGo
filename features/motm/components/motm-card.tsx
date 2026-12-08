@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Lock, Trophy } from "lucide-react";
 import { ErrorState } from "@/components/app/error-state";
 import { LoadingState } from "@/components/app/loading-state";
@@ -13,20 +13,28 @@ import { cn } from "@/lib/utils";
 import { InitialsAvatar } from "@/features/team/components/initials-avatar";
 import { voteManOfTheMatch } from "../actions";
 import { useEventMotm } from "../hooks/use-event-motm";
-import { MOTM_VOTE_HOURS } from "../rules";
+import { MOTM_ANCHOR, MOTM_VOTE_HOURS } from "../rules";
 import type { EventMotm } from "../types";
 
 
 /** Event page block: the man-of-the-match vote (open 48h after the match), then the winner. */
 export function MotmCard({ eventId }: { eventId: string }) {
   const { data, isPending, error, refetch } = useEventMotm(eventId);
+  const section = useRef<HTMLElement>(null);
+  const scrolled = useRef(false);
+  // The page renders after its data: the browser's own #anchor jump happened before this block existed.
+  useEffect(() => {
+    if (!data || scrolled.current || window.location.hash !== `#${MOTM_ANCHOR}`) return;
+    scrolled.current = true;
+    section.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [data]);
 
   if (isPending) return <LoadingState rows={1} />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   if (!data) return null;
 
   return (
-    <section className="rounded-2xl border bg-card p-4" aria-labelledby="motm-title">
+    <section ref={section} id={MOTM_ANCHOR} className="scroll-mt-20 rounded-2xl border bg-card p-4" aria-labelledby="motm-title">
       <h2 id="motm-title" className="mb-3 flex items-center gap-2 font-semibold">
         <Trophy className="size-5 text-warning" aria-hidden /> Homme du match
       </h2>

@@ -13,12 +13,13 @@ import { signUpSchema } from "../schemas";
 import { FormError, OrSeparator, TermsNotice } from "./auth-layout";
 import { PasswordField } from "./password-field";
 import { SocialSignInButtons } from "./social-sign-in-buttons";
+import { signInMethodsLabel, type SocialProviderId } from "../social-providers";
 
 /**
  * Sign-up signs the user in right away (better-auth `autoSignIn`, no email verification for now)
  * and goes on to `next` (an invite link) or the app home.
  */
-export function SignUpForm({ next = "/app" }: { next?: string }) {
+export function SignUpForm({ next = "/app", socialProviders }: { next?: string; socialProviders: SocialProviderId[] }) {
   const router = useRouter();
   const [error, setError] = useState("");
 
@@ -41,11 +42,11 @@ export function SignUpForm({ next = "/app" }: { next?: string }) {
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Créer un compte</CardTitle>
-          <CardDescription>Avec Google, GitHub ou ton email : c&apos;est gratuit.</CardDescription>
+          <CardDescription>{signInMethodsLabel(socialProviders)} : c&apos;est gratuit.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <SocialSignInButtons mode="sign-up" next={next} />
-          <OrSeparator />
+          <SocialSignInButtons mode="sign-up" providers={socialProviders} next={next} />
+          {socialProviders.length > 0 && <OrSeparator />}
           <form
             className="grid gap-6"
             onSubmit={(e) => {

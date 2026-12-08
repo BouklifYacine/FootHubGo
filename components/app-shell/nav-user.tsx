@@ -14,6 +14,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/c
 import { signOutAndRedirect } from "@/lib/auth-client";
 import { useProfile } from "@/features/settings/hooks/use-profile";
 import { useReplayTour } from "@/features/onboarding/hooks/use-tours";
+import { initials } from "@/lib/format";
 
 /** Signed-in user at the bottom of the sidebar: settings, tutorial, admin and sign-out. */
 export function NavUser() {
@@ -26,7 +27,7 @@ export function NavUser() {
     <>
       <Avatar className="size-8 shrink-0 rounded-lg">
         <AvatarImage src={profile?.image ?? undefined} alt={name} />
-        <AvatarFallback className="rounded-lg">{name[0]?.toUpperCase()}</AvatarFallback>
+        <AvatarFallback className="rounded-lg">{initials(name)}</AvatarFallback>
       </Avatar>
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-medium">{name}</span>

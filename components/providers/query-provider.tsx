@@ -29,7 +29,7 @@ function createQueryClient() {
     }),
     defaultOptions: {
       queries: {
-        // 5xx and network errors only, twice at most: a 4xx answer won't change by asking again.
+        // 5xx, network errors and 429 only, twice at most: another 4xx answer won't change by asking again.
         retry: (failureCount, error) => failureCount < 2 && isRetryableError(error),
         retryDelay: (attempt) => Math.min(1_000 * 2 ** attempt, 8_000),
         staleTime: 20 * 1000,

@@ -87,3 +87,6 @@ export function motmAwardsByUser(tallies: MotmTally[]) {
   }
   return awards;
 }
+
+/** Anchor of the vote on the event page: the « À faire » link of the home lands right on it. */
+export const MOTM_ANCHOR = "homme-du-match";

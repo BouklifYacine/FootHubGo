@@ -14,12 +14,14 @@ const resultVariant: Record<MatchResult, "success" | "danger" | "muted"> = { WIN
 export function EventHeader({ event }: { event: EventDetail }) {
   const score = event.teamStat;
   const type = EVENT_TYPES[event.type];
+  const opponent = event.opponent ?? "Adversaire";
 
   return (
     <section className="relative overflow-hidden rounded-2xl border bg-card p-4 md:p-6">
       <div className={cn("absolute inset-x-0 top-0 h-1", type.accentClass)} aria-hidden />
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge className={type.badgeClass}>{type.label}</Badge>
+        {/* A training is already titled « Entraînement »: the type badge would only repeat it. */}
+        {event.title !== type.label && <Badge className={type.badgeClass}>{type.label}</Badge>}
         {event.isClubEvent && <Badge variant="outline">Tout le club</Badge>}
         {event.type !== "TRAINING" && !event.isClubEvent && (
           <Badge variant="outline">{event.isHome ? "Domicile" : "Extérieur"}</Badge>
@@ -39,14 +41,20 @@ export function EventHeader({ event }: { event: EventDetail }) {
           <h1 className="sr-only">
             {event.team.name} contre {event.opponent ?? "l'adversaire"}
           </h1>
+          {/* Football convention: the home team on the left, the score read in the same order. */}
           <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <TeamSide name={event.team.name} logoUrl={event.team.logoUrl} />
+            {event.isHome ? <TeamSide name={event.team.name} logoUrl={event.team.logoUrl} /> : <TeamSide name={opponent} />}
             <span className="text-3xl font-bold tabular-nums md:text-5xl">
-              {score ? `${score.goalsFor} - ${score.goalsAgainst}` : <span className="text-xl text-muted-foreground">contre</span>}
+              {score ? (
+                event.isHome ? `${score.goalsFor} - ${score.goalsAgainst}` : `${score.goalsAgainst} - ${score.goalsFor}`
+              ) : (
+                <span className="text-xl text-muted-foreground">contre</span>
+              )}
             </span>
-            <TeamSide name={event.opponent ?? "Adversaire"} />
+            {event.isHome ? <TeamSide name={opponent} /> : <TeamSide name={event.team.name} logoUrl={event.team.logoUrl} />}
           </div>
-          <p className="mt-2 text-center text-sm text-muted-foreground">{event.title}</p>
+          {/* The default title (« Match contre X ») only repeats the teams above. */}
+          {!event.title.includes(opponent) && <p className="mt-2 text-center text-sm text-muted-foreground">{event.title}</p>}
         </>
       )}
 

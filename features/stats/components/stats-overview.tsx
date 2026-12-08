@@ -48,17 +48,17 @@ function TeamStatsView({ team }: { team: Team }) {
         image={team.logoUrl}
         caption={{ name: profile?.name ?? "", image: profile?.image }}
         highlights={[
-          { label: "Matchs", value: stats.matches },
           { label: "Victoires", value: stats.wins },
+          { label: "Nuls", value: stats.draws },
           { label: "Défaites", value: stats.losses },
         ]}
       />
       <StatsRadar
         title="Statistiques de l'équipe"
         data={[
-          { subject: "Taux victoires", value: normalize(stats.winRate, 100), label: `${stats.winRate}%` },
+          { subject: "Victoires", value: normalize(stats.winRate, 100), label: `${stats.winRate}%` },
           {
-            subject: "Points / match extérieur",
+            subject: "Pts extérieur",
             value: normalize(stats.awayAvgPoints, 3),
             label: `${stats.awayAvgPoints} pts (max 3)`,
           },
@@ -71,7 +71,7 @@ function TeamStatsView({ team }: { team: Team }) {
             label: `${stats.avgGoalsAgainst} buts encaissés / match`,
           },
           {
-            subject: "Points / match domicile",
+            subject: "Pts domicile",
             value: normalize(stats.homeAvgPoints, 3),
             label: `${stats.homeAvgPoints} pts (max 3)`,
           },
@@ -82,6 +82,7 @@ function TeamStatsView({ team }: { team: Team }) {
           [
             { label: "Total matchs", value: stats.matches },
             { label: "Victoires", value: stats.wins },
+            { label: "Nuls", value: stats.draws },
             { label: "Défaites", value: stats.losses },
             { label: "Taux victoire", value: `${stats.winRate}%` },
             { label: "Points", value: stats.points },

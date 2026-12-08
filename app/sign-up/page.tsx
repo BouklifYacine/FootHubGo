@@ -3,6 +3,7 @@ import { AuthLayout } from "@/features/auth/components/auth-layout";
 import { SignUpForm } from "@/features/auth/components/sign-up-form";
 import { requireSignedOutPage } from "@/features/auth/server/page-guards";
 import { safeNextPath } from "@/features/auth/next-url";
+import { configuredSocialProviders } from "@/features/auth/social-providers";
 
 export const metadata: Metadata = {
   title: "Inscription",
@@ -15,7 +16,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   await requireSignedOutPage(next);
   return (
     <AuthLayout>
-      <SignUpForm next={next} />
+      <SignUpForm next={next} socialProviders={configuredSocialProviders()} />
     </AuthLayout>
   );
 }

@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { useActionMutation } from "@/lib/query/use-action-mutation";
 import { removeAvatar, uploadAvatar } from "../actions";
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from "../schemas";
+import { initials } from "@/lib/format";
 
 /** Profile picture: the server re-checks type and size, the client check only avoids a useless upload. */
 export function AvatarUpload({ image, name }: { image: string | null; name: string }) {
@@ -33,7 +34,7 @@ export function AvatarUpload({ image, name }: { image: string | null; name: stri
     <div className="flex flex-col items-center gap-3">
       <Avatar className="size-28 border-4 border-background shadow-lg">
         <AvatarImage src={image ?? undefined} alt={name} className="object-cover" />
-        <AvatarFallback className="text-3xl">{name[0]?.toUpperCase() ?? "?"}</AvatarFallback>
+        <AvatarFallback className="text-3xl">{initials(name)}</AvatarFallback>
       </Avatar>
       <input
         ref={inputRef}

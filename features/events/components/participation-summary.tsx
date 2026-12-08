@@ -70,14 +70,14 @@ export function CallUpSummary({
   );
 }
 
-/** Coach side of a training: present / absent counts. */
+/** Coach side of a training: same words and order as a match (présents · en attente · absents; « sans réponse » is a closed call-up). */
 export function AttendanceSummary({ counts }: { counts: { present: number; absent: number; players: number } }) {
   const unknown = Math.max(0, counts.players - counts.present - counts.absent);
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Présences annoncées">
-      <Count icon={CircleCheck} value={counts.present} label={counts.present > 1 ? "viennent" : "vient"} className="text-success" />
-      <Count icon={CircleX} value={counts.absent} label="absents" className="text-destructive" />
-      <Count icon={CircleHelp} value={unknown} label="sans réponse" className="text-muted-foreground" />
+      <Count icon={CircleCheck} value={counts.present} label={counts.present > 1 ? "présents" : "présent"} className="text-success" />
+      <Count icon={CircleHelp} value={unknown} label="en attente" className="text-warning" />
+      <Count icon={CircleX} value={counts.absent} label={counts.absent > 1 ? "absents" : "absent"} className="text-destructive" />
     </div>
   );
 }

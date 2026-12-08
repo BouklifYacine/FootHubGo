@@ -54,8 +54,9 @@ export function CallUpTable({ eventId, isCoach }: { eventId: string; isCoach: bo
       return data.canCancel ? (
         <Button
           variant="ghost"
-          size="sm"
-          className="text-destructive"
+          size="icon"
+          className="text-muted-foreground hover:text-destructive md:w-auto md:px-2"
+          aria-label={`Retirer ${player.name}`}
           disabled={cancel.isPending}
           onClick={async () => {
             const ok = await confirm({
@@ -67,7 +68,7 @@ export function CallUpTable({ eventId, isCoach }: { eventId: string; isCoach: bo
             if (ok) cancel.mutate(player.callUp!.id);
           }}
         >
-          <X /> Retirer
+          <X /> <span className="max-md:hidden">Retirer</span>
         </Button>
       ) : null;
     }
@@ -79,9 +80,11 @@ export function CallUpTable({ eventId, isCoach }: { eventId: string; isCoach: bo
     ) : null;
   };
 
-  const chips = (player: EventCallUpPlayer) => (
+  // `withStatus`: the mobile list already groups by answer, so the badge only tells « Absent » from
+  // « Sans réponse » in the « Absents » group; the desktop table has no groups and always shows it.
+  const chips = (player: EventCallUpPlayer, withStatus = true) => (
     <>
-      {isCoach && player.callUp && <CallUpStatusBadge status={player.callUp.status} playerView={false} />}
+      {isCoach && withStatus && player.callUp && <CallUpStatusBadge status={player.callUp.status} playerView={false} />}
       {player.isInjured && (
         <Badge variant="danger">
           <CircleAlert aria-hidden /> Blessé
@@ -114,7 +117,7 @@ export function CallUpTable({ eventId, isCoach }: { eventId: string; isCoach: bo
                     <p className="truncate text-xs text-muted-foreground">
                       {player.position ? playerPositionLabels[player.position] : "Poste non renseigné"}
                     </p>
-                    <div className="flex flex-wrap gap-1 empty:hidden">{chips(player)}</div>
+                    <div className="flex flex-wrap gap-1 empty:hidden">{chips(player, group.key === "declined")}</div>
                   </div>
                   {action(player)}
                 </li>

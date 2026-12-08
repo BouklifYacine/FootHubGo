@@ -23,6 +23,7 @@ import { sendCallUps } from "../actions";
 import { participationInvalidation } from "../invalidation";
 import { CALL_UP_RULES } from "../server/rules";
 import { useEventCallUps } from "../hooks/use-event-call-ups";
+import { initials } from "@/lib/format";
 
 type Props = {
   eventId: string;
@@ -88,7 +89,7 @@ export function CallUpPicker({ eventId, onBack, backLabel = "Retour", onSent }: 
                 />
                 <Avatar className="size-8">
                   <AvatarImage src={player.image ?? undefined} alt={player.name} />
-                  <AvatarFallback>{player.name.charAt(0).toUpperCase()}</AvatarFallback>
+                  <AvatarFallback>{initials(player.name)}</AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">
                   {player.name}

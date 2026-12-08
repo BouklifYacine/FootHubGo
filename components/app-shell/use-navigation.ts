@@ -11,9 +11,11 @@ type Badges = { callUps: number; joinRequests: number };
 
 /** Role context of the navigation + the counters of its badges. */
 export function useNavigation() {
-  const { data: team, isPending } = useMyTeam();
+  const { data: team, isPending, isError } = useMyTeam();
   const context: NavContext = {
-    hasClub: Boolean(team?.club),
+    // A failed load (429, offline...) says nothing about the club: keep the club navigation, whose
+    // pages show their own error, instead of the « no club yet » one.
+    hasClub: team ? Boolean(team.club) : isError,
     canManage: team?.canManage ?? false,
     isClubAdmin: team?.club?.isAdmin ?? false,
   };

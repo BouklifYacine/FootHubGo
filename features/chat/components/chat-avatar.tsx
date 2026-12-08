@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { initials } from "@/lib/format";
 
 /** User / conversation avatar with initials fallback and an optional online dot. */
 export function ChatAvatar({
@@ -17,7 +18,7 @@ export function ChatAvatar({
     <div className="relative shrink-0">
       <Avatar className={cn("size-10", className)}>
         {image && <AvatarImage src={image} alt={name} className="object-cover" />}
-        <AvatarFallback className="font-semibold text-xs">{name.slice(0, 2).toUpperCase()}</AvatarFallback>
+        <AvatarFallback className="font-semibold text-xs">{initials(name)}</AvatarFallback>
       </Avatar>
       {isOnline !== undefined && (
         <span

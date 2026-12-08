@@ -12,9 +12,12 @@ export class FetchError extends Error {
   }
 }
 
-/** Server errors and network failures are worth a retry; a 4xx answer won't change. */
+/**
+ * Server errors, network failures and « too many requests » (429: it passes once the window ends)
+ * are worth a retry; any other 4xx answer won't change.
+ */
 export const isRetryableError = (error: unknown) =>
-  !(error instanceof FetchError) || error.status === 0 || error.status >= 500;
+  !(error instanceof FetchError) || error.status === 0 || error.status === 429 || error.status >= 500;
 
 /**
  * Client-side GET helper used by TanStack Query `queryFn`s.

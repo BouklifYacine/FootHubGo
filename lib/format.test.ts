@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatDate, formatDateLong, formatDateTime, formatDayLabel, formatNumericDate, formatRelative, formatTime } from "./format";
+import { formatDate, formatDateLong, formatDateTime, formatDayLabel, formatNumericDate, formatRelative, formatTime, initials } from "./format";
 
 const timeZone = "Europe/Paris";
 const now = new Date("2026-10-07T10:00:00Z");
@@ -43,5 +43,24 @@ describe("format", () => {
     expect(formatRelative(new Date(now.getTime() - 5 * 60_000), { now })).toBe("il y a 5 minutes");
     expect(formatRelative(new Date(now.getTime() + 2 * 86_400_000), { now })).toBe("après-demain");
     expect(formatRelative(new Date(now.getTime() - 3 * 3_600_000), { now })).toBe("il y a 3 heures");
+  });
+});
+
+describe("initials", () => {
+  test("first letter of the first and last words", () => {
+    expect(initials("Enzo Richard")).toBe("ER");
+    expect(initials("Jean-Pierre de la Fontaine")).toBe("JF");
+    expect(initials("élodie martin")).toBe("ÉM");
+  });
+
+  test("one letter for a single word, separators ignored", () => {
+    expect(initials("Karim")).toBe("K");
+    expect(initials("FC Démo · Seniors A")).toBe("FA");
+    expect(initials("  Vétérans  ")).toBe("V");
+  });
+
+  test("a question mark when there is no letter", () => {
+    expect(initials("")).toBe("?");
+    expect(initials(" · ")).toBe("?");
   });
 });

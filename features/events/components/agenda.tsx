@@ -68,6 +68,7 @@ export function Agenda({ canManage, scopeOptions }: { canManage: boolean; scopeO
       <PageHeader
         title="Agenda"
         description="Matchs, entraînements et événements du club."
+        descriptionDesktopOnly
         actions={
           <>
             <SegmentedControl
@@ -80,8 +81,9 @@ export function Agenda({ canManage, scopeOptions }: { canManage: boolean; scopeO
               ]}
             />
             {canManage && (
-              <Button onClick={() => setParams({ new: "1" })}>
-                <Plus /> Nouvel événement
+              // Mobile: a square « + » on the same line as the view switch, so the list starts higher.
+              <Button onClick={() => setParams({ new: "1" })} className="max-md:size-12 max-md:grow-0!" aria-label="Nouvel événement">
+                <Plus /> <span className="max-md:hidden">Nouvel événement</span>
               </Button>
             )}
           </>
@@ -115,10 +117,12 @@ function AgendaList({ canManage, onCreate }: { canManage: boolean; onCreate: () 
   }, [data, kind, when]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="w-full max-w-3xl space-y-4">
+      {/* One line on a phone too: it scrolls sideways instead of wrapping to a second row. */}
+      <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-md:-mx-4 max-md:px-4 [&>*]:shrink-0">
         <SegmentedControl
           label="Période"
+          className="auto-cols-auto"
           value={when}
           onChange={setWhen}
           options={[
@@ -128,6 +132,7 @@ function AgendaList({ canManage, onCreate }: { canManage: boolean; onCreate: () 
         />
         <SegmentedControl
           label="Type d'événement"
+          className="auto-cols-auto"
           value={kind}
           onChange={setKind}
           options={[

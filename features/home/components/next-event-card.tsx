@@ -51,7 +51,7 @@ export function NextEventCard({ event, canManage }: { event: HomeData["nextEvent
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Prochain rendez-vous</p>
           <div className="flex items-center gap-1.5">
             {event.isClubEvent && <Badge variant="outline">Tout le club</Badge>}
-            <Badge className={type.badgeClass}>{type.label}</Badge>
+            {heading !== type.label && <Badge className={type.badgeClass}>{type.label}</Badge>}
           </div>
         </div>
         <div className="flex items-start justify-between gap-2">

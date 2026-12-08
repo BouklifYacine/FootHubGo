@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { initials } from "@/lib/format";
 
 const COLORS = [
   "bg-red-500",
@@ -30,7 +31,7 @@ export function NotificationAvatar({ name, image }: { name?: string | null; imag
     <div
       className={`size-9 shrink-0 rounded-full flex items-center justify-center text-white font-bold text-base ${COLORS[hash % COLORS.length]}`}
     >
-      {name[0].toUpperCase()}
+      {initials(name)}
     </div>
   );
 }

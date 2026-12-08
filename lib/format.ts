@@ -97,3 +97,16 @@ export function formatRelative(value: DateInput, { now = new Date() }: Options =
   }
   return relative.format(seconds, "second");
 }
+
+/**
+ * Avatar initials: first letter of the first and of the last word ("Enzo Richard" → "ER",
+ * "FC Démo · Seniors A" → "FA"), one letter for a single word, "?" when there is none.
+ * Separators such as "·" or "-" are not words.
+ */
+export function initials(name: string) {
+  const words = name.split(/\s+/).filter((word) => /^[\p{L}\p{N}]/u.test(word));
+  if (words.length === 0) return "?";
+  const first = Array.from(words[0])[0];
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : "";
+  return (first + last).toLocaleUpperCase("fr-FR");
+}

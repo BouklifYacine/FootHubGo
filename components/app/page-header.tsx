@@ -6,6 +6,8 @@ type Props = {
   description?: ReactNode;
   /** The page's primary action (one button, or a small group). */
   actions?: ReactNode;
+  /** Hide the description under `md`, where every pixel above the content counts. */
+  descriptionDesktopOnly?: boolean;
   className?: string;
 };
 
@@ -13,7 +15,7 @@ type Props = {
  * Title of an app page. Under `md` the visible title is the one of the top bar (same text, from
  * `lib/navigation.ts`), so the `h1` stays for screen readers only and the description + actions show.
  */
-export function PageHeader({ title, description, actions, className }: Props) {
+export function PageHeader({ title, description, actions, descriptionDesktopOnly, className }: Props) {
   return (
     <header
       className={cn(
@@ -25,7 +27,7 @@ export function PageHeader({ title, description, actions, className }: Props) {
     >
       <div className="min-w-0 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight max-md:sr-only">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && <p className={cn("text-sm text-muted-foreground", descriptionDesktopOnly && "max-md:hidden")}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 max-md:[&>*]:grow">{actions}</div>}
     </header>
