@@ -1,7 +1,7 @@
 "use client";
 
 import { createFormHookContexts } from "@tanstack/react-form";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,9 +23,15 @@ export const { fieldContext, formContext, useFieldContext, useFormContext } =
 
 type BaseProps = { label: string; description?: ReactNode; className?: string };
 
-/** Errors can be strings (field validators) or Standard Schema issues (zod form validators). */
-function useFieldErrors() {
+/**
+ * Accessibility of the current field: an id unique on the page (two forms can share a field name),
+ * the errors once the field was touched or the form submitted (strings from field validators or
+ * Standard Schema issues from zod form validators), and the props of the control: `aria-invalid`
+ * only while an error shows, `aria-describedby` pointing at the description and the error.
+ */
+export function useFieldA11y(hasDescription = false) {
   const field = useFieldContext<unknown>();
+  const id = useId();
   const { errors, isTouched } = field.state.meta;
   const showErrors = isTouched || field.form.state.submissionAttempts > 0;
   const normalized = showErrors
@@ -33,8 +39,22 @@ function useFieldErrors() {
         message: typeof error === "string" ? error : (error as { message?: string })?.message,
       }))
     : [];
-  return { field, errors: normalized, invalid: normalized.length > 0 };
+  const invalid = normalized.length > 0;
+  const descriptionId = `${id}-description`;
+  const errorId = `${id}-error`;
+  const describedBy = [hasDescription && descriptionId, invalid && errorId].filter(Boolean).join(" ") || undefined;
+  return {
+    id,
+    errors: normalized,
+    invalid,
+    descriptionId,
+    errorId,
+    /** Spread on the input / textarea / trigger. */
+    controlProps: { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy },
+  };
 }
+
+type FieldA11y = ReturnType<typeof useFieldA11y>;
 
 function FieldShell({
   label,
@@ -42,14 +62,14 @@ function FieldShell({
   className,
   children,
   orientation = "vertical",
-}: BaseProps & { children: ReactNode; orientation?: "vertical" | "horizontal" }) {
-  const { field, errors, invalid } = useFieldErrors();
+  a11y,
+}: BaseProps & { children: ReactNode; orientation?: "vertical" | "horizontal"; a11y: FieldA11y }) {
   return (
-    <Field data-invalid={invalid} orientation={orientation} className={className}>
-      <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+    <Field data-invalid={a11y.invalid} orientation={orientation} className={className}>
+      <FieldLabel htmlFor={a11y.id}>{label}</FieldLabel>
       {children}
-      {description && <FieldDescription>{description}</FieldDescription>}
-      <FieldError errors={errors} />
+      {description && <FieldDescription id={a11y.descriptionId}>{description}</FieldDescription>}
+      <FieldError id={a11y.errorId} errors={a11y.errors} />
     </Field>
   );
 }
@@ -67,10 +87,11 @@ export function TextField({
   autoComplete?: string;
 }) {
   const field = useFieldContext<string>();
+  const a11y = useFieldA11y(Boolean(props.description));
   return (
-    <FieldShell {...props}>
+    <FieldShell {...props} a11y={a11y}>
       <Input
-        id={field.name}
+        {...a11y.controlProps}
         name={field.name}
         type={type}
         placeholder={placeholder}
@@ -79,7 +100,6 @@ export function TextField({
         value={field.state.value ?? ""}
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={field.state.meta.errors.length > 0}
       />
     </FieldShell>
   );
@@ -94,10 +114,11 @@ export function NumberField({
   ...props
 }: BaseProps & { min?: number; max?: number; step?: number; placeholder?: string }) {
   const field = useFieldContext<number | undefined>();
+  const a11y = useFieldA11y(Boolean(props.description));
   return (
-    <FieldShell {...props}>
+    <FieldShell {...props} a11y={a11y}>
       <Input
-        id={field.name}
+        {...a11y.controlProps}
         name={field.name}
         type="number"
         inputMode="decimal"
@@ -110,7 +131,6 @@ export function NumberField({
         onChange={(e) =>
           field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
         }
-        aria-invalid={field.state.meta.errors.length > 0}
       />
     </FieldShell>
   );
@@ -122,17 +142,17 @@ export function TextareaField({
   ...props
 }: BaseProps & { placeholder?: string; rows?: number }) {
   const field = useFieldContext<string | undefined>();
+  const a11y = useFieldA11y(Boolean(props.description));
   return (
-    <FieldShell {...props}>
+    <FieldShell {...props} a11y={a11y}>
       <Textarea
-        id={field.name}
+        {...a11y.controlProps}
         name={field.name}
         rows={rows}
         placeholder={placeholder}
         value={field.state.value ?? ""}
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={field.state.meta.errors.length > 0}
       />
     </FieldShell>
   );
@@ -146,14 +166,15 @@ export function SelectField({
   ...props
 }: BaseProps & { options: readonly Option[]; placeholder?: string }) {
   const field = useFieldContext<string | undefined>();
+  const a11y = useFieldA11y(Boolean(props.description));
   return (
-    <FieldShell {...props}>
+    <FieldShell {...props} a11y={a11y}>
       <Select
         name={field.name}
         value={field.state.value ?? ""}
         onValueChange={(value) => field.handleChange(value)}
       >
-        <SelectTrigger id={field.name} onBlur={field.handleBlur} className="w-full">
+        <SelectTrigger {...a11y.controlProps} onBlur={field.handleBlur} className="w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -170,10 +191,11 @@ export function SelectField({
 
 export function CheckboxField(props: BaseProps) {
   const field = useFieldContext<boolean>();
+  const a11y = useFieldA11y(Boolean(props.description));
   return (
-    <FieldShell {...props} orientation="horizontal">
+    <FieldShell {...props} a11y={a11y} orientation="horizontal">
       <Checkbox
-        id={field.name}
+        {...a11y.controlProps}
         name={field.name}
         checked={field.state.value}
         onCheckedChange={(checked) => field.handleChange(checked === true)}
@@ -197,19 +219,21 @@ function fromInputs(day: string, time: string) {
 
 /**
  * Date (and time) field. Phones get the native date / time inputs (the system wheel, no popover
- * inside a sheet); desktops keep the calendar popover.
+ * inside a sheet); desktops keep the calendar popover. Past dates are allowed on both (editing an
+ * old event, an injury that started last week): the zod schema decides what is valid.
  */
 export function DateField({ withTime = false, ...props }: BaseProps & { withTime?: boolean }) {
   const field = useFieldContext<Date | undefined>();
+  const a11y = useFieldA11y(Boolean(props.description));
   const isMobile = useIsMobile();
   const value = field.state.value;
 
   if (isMobile) {
     return (
-      <FieldShell {...props}>
+      <FieldShell {...props} a11y={a11y}>
         <div className={withTime ? "grid grid-cols-[1fr_auto] gap-2" : undefined}>
           <Input
-            id={field.name}
+            {...a11y.controlProps}
             name={field.name}
             type="date"
             value={toDateInput(value)}
@@ -219,6 +243,7 @@ export function DateField({ withTime = false, ...props }: BaseProps & { withTime
           {withTime && (
             <Input
               aria-label={`${props.label} : heure`}
+              aria-invalid={a11y.controlProps["aria-invalid"]}
               type="time"
               value={toTimeInput(value)}
               onChange={(e) => field.handleChange(fromInputs(toDateInput(value ?? new Date()), e.target.value))}
@@ -230,11 +255,21 @@ export function DateField({ withTime = false, ...props }: BaseProps & { withTime
   }
 
   return (
-    <FieldShell {...props}>
+    <FieldShell {...props} a11y={a11y}>
       {withTime ? (
-        <DateTimePicker id={field.name} value={value} onChange={(date) => field.handleChange(date)} />
+        <DateTimePicker
+          {...a11y.controlProps}
+          value={value}
+          onChange={(date) => field.handleChange(date)}
+          onBlur={field.handleBlur}
+        />
       ) : (
-        <DatePicker id={field.name} date={value} onSelect={(date) => field.handleChange(date)} />
+        <DatePicker
+          {...a11y.controlProps}
+          date={value}
+          onSelect={(date) => field.handleChange(date)}
+          onBlur={field.handleBlur}
+        />
       )}
     </FieldShell>
   );

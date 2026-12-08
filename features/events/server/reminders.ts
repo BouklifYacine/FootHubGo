@@ -2,15 +2,17 @@ import { createElement } from "react";
 import { prisma } from "@/prisma";
 import { EventReminderEmail } from "@/emails/event-reminder-email";
 import { sendEmail } from "@/emails/send-email";
-import { notifyUser } from "@/features/notifications/server/notify-user";
+import { notifyUsers } from "@/features/notifications/server/notify-user";
 import {
   createUnsubscribeToken,
   listUnsubscribeHeaders,
   unsubscribePageUrl,
 } from "@/features/notifications/unsubscribe";
+import { loggableError } from "@/lib/errors";
 import { appSecret } from "@/lib/signed-token";
 import { TEAM_TIME_ZONE } from "../recurrence";
 import { reminderRecipients } from "../reminder-recipients";
+import { runThrottled, withOneRetry } from "../throttle";
 
 /** The reminder goes out the day before (checked every few minutes by server/jobs.ts). */
 export const REMINDER_HOURS_BEFORE = 24;
@@ -24,6 +26,8 @@ const formatWhen = (date: Date) =>
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
+
+const memberSelect = { userId: true, user: { select: { name: true, email: true, emailReminders: true } } } as const;
 
 /**
  * Sends the reminders of the events starting within the next 24h.
@@ -44,20 +48,8 @@ export async function sendDueReminders(now = new Date()) {
       type: true,
       startDate: true,
       location: true,
-      team: {
-        select: {
-          members: {
-            where: { role: "PLAYER" },
-            select: { userId: true, user: { select: { name: true, email: true, emailReminders: true } } },
-          },
-        },
-      },
-      // Club-wide events (no section) remind every club member.
-      club: {
-        select: {
-          members: { select: { userId: true, user: { select: { name: true, email: true, emailReminders: true } } } },
-        },
-      },
+      clubId: true,
+      team: { select: { members: { where: { role: "PLAYER" }, select: memberSelect } } },
       attendances: { select: { userId: true, status: true } },
       callUps: { select: { userId: true, status: true } },
     },
@@ -73,54 +65,64 @@ export async function sendDueReminders(now = new Date()) {
     });
     if (count === 0) continue; // already claimed by another run
 
-    const recipients = reminderRecipients({
-      type: event.type,
-      isClubEvent: event.team === null,
-      players: (event.team ?? event.club).members.map((m) => ({
-        userId: m.userId,
-        name: m.user.name,
-        email: m.user.email,
-        emailReminders: m.user.emailReminders,
-      })),
-      attendances: event.attendances,
-      callUps: event.callUps,
-    });
+    // Club-wide events (no section) remind every club member: loaded only for them.
+    const members = event.team
+      ? event.team.members
+      : await prisma.clubMember.findMany({ where: { clubId: event.clubId }, select: memberSelect });
+    const recipients = reminderRecipients(
+      {
+        type: event.type,
+        startDate: event.startDate,
+        isClubEvent: event.team === null,
+        players: members.map((m) => ({
+          userId: m.userId,
+          name: m.user.name,
+          email: m.user.email,
+          emailReminders: m.user.emailReminders,
+        })),
+        attendances: event.attendances,
+        callUps: event.callUps,
+      },
+      { now },
+    );
     const when = formatWhen(event.startDate);
     const url = `${appUrl}/app/events/${event.id}`;
 
-    // One failing recipient must not stop the others. The in-app notification always goes out,
-    // the email only to players who kept the reminder emails on.
-    await Promise.allSettled(
-      recipients.flatMap((r) => {
-        const token = createUnsubscribeToken(r.userId, appSecret());
-        return [
-          notifyUser({
-            userId: r.userId,
-            type: "EVENT_REMINDER",
-            title: `Rappel : ${event.title}`,
-            message: `${when}. ${r.action}`,
-            url: `/app/events/${event.id}`,
+    // In-app notifications: one bulk insert per message (recipients share a few "action" texts).
+    const byAction = new Map<string, string[]>();
+    for (const recipient of recipients) byAction.set(recipient.action, [...(byAction.get(recipient.action) ?? []), recipient.userId]);
+    for (const [action, userIds] of byAction) {
+      await notifyUsers(userIds, {
+        type: "EVENT_REMINDER",
+        title: `Rappel : ${event.title}`,
+        message: `${when}. ${action}`,
+        url: `/app/events/${event.id}`,
+      }).catch((error: unknown) => console.error("[reminders] notifications failed", loggableError(error)));
+    }
+
+    // Emails, only to the players who kept them on: 2 at a time with a pause (the provider's rate
+    // limit would silently drop a burst), each retried once.
+    await runThrottled(
+      recipients.filter((recipient) => recipient.emailReminders),
+      (recipient) => {
+        const token = createUnsubscribeToken(recipient.userId, appSecret());
+        return withOneRetry(() =>
+          sendEmail({
+            to: recipient.email,
+            subject: `Rappel : ${event.title} ${when}`,
+            headers: listUnsubscribeHeaders(appUrl, token),
+            email: createElement(EventReminderEmail, {
+              name: recipient.name,
+              title: event.title,
+              when,
+              location: event.location,
+              action: recipient.action,
+              url,
+              unsubscribeUrl: unsubscribePageUrl(appUrl, token),
+            }),
           }),
-          ...(r.emailReminders
-            ? [
-                sendEmail({
-                  to: r.email,
-                  subject: `Rappel : ${event.title} ${when}`,
-                  headers: listUnsubscribeHeaders(appUrl, token),
-                  email: createElement(EventReminderEmail, {
-                    name: r.name,
-                    title: event.title,
-                    when,
-                    location: event.location,
-                    action: r.action,
-                    url,
-                    unsubscribeUrl: unsubscribePageUrl(appUrl, token),
-                  }),
-                }),
-              ]
-            : []),
-        ];
-      }),
+        );
+      },
     );
     sent += recipients.length;
   }

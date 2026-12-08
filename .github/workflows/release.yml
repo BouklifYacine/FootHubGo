@@ -1,23 +1,38 @@
-# CD: when main receives a package.json version that has no release yet, this workflow creates
-# the tag vX.Y.Z, the GitHub Release (notes from CHANGELOG.md) and the production Docker image on GHCR.
+# CD: runs only after the CI workflow SUCCEEDED on a push to main. When that commit has a package.json version
+# without a release yet, it creates the tag vX.Y.Z, the GitHub Release (notes from CHANGELOG.md) and the
+# production Docker image on GHCR, all from the exact commit CI tested.
 # Releasing = bump package.json + CHANGELOG.md on dev, then merge dev into main.
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
 permissions:
-  contents: write # create the GitHub Release
+  contents: write # create the tag and the GitHub Release
   packages: write # push the image to ghcr.io
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
+    # Only a green CI run of a push to main in this repository (never a pull request whose branch is named main).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0 # tags are needed to know whether this version is already released
 
       - name: Read the version and skip if already released
@@ -64,9 +79,17 @@ jobs:
           context: .
           file: dockerfile
           push: true
+          # Public URL of the site (repository variable): base of the Open Graph links.
+          build-args: |
+            NEXT_PUBLIC_URL=${{ vars.NEXT_PUBLIC_URL }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.licenses=MIT
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -75,6 +98,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ env.SHA }}
           name: FootHubGo v${{ env.VERSION }}
           body_path: release-notes.md

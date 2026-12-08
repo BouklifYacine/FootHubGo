@@ -5,8 +5,8 @@ import { fetchJson } from "@/lib/api/fetch-json";
 import { queryKeys } from "@/lib/query/keys";
 import type { PlayerInjury, TeamInjuryRow } from "../types";
 
-/** Everything an injury mutation can change (injury lists + "injured" flags on the squad). */
-export const injuryInvalidation = [queryKeys.injuries.all, queryKeys.me.team, queryKeys.home];
+/** Everything an injury mutation can change (injury lists, "injured" flags on the squad, call-up eligibility). */
+export const injuryInvalidation = [queryKeys.injuries.all, queryKeys.me.team, queryKeys.home, queryKeys.events.all];
 
 export function usePlayerInjuries(userId: string | undefined) {
   return useQuery({

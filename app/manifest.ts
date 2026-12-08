@@ -12,10 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/app",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
-    // --background (light) of app/globals.css, like the theme-color meta of the root layout.
-    background_color: "#ffffff",
-    theme_color: "#ffffff",
+    // Phones turn freely (tablets, landscape keyboards); the layout is responsive.
+    orientation: "any",
+    // --background of the dark theme (app/globals.css): the splash screen and the title bar read well
+    // in both themes and the green icon stands out. The theme-color metas of the root layout still
+    // follow the light / dark preference once the page is loaded.
+    background_color: "#09090b",
+    theme_color: "#09090b",
     categories: ["sports", "social"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

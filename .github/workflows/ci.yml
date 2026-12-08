@@ -1,4 +1,5 @@
-# CI: every push on main and every pull request must pass these checks before merging.
+# CI: every push on main / dev and every pull request must pass these checks before merging.
+# A green run on main triggers the Release workflow (release.yml).
 name: CI
 
 on:
@@ -9,6 +10,9 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -47,7 +51,6 @@ jobs:
       STRIPE_SECRET_KEY: sk_test_ci_placeholder
       STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
       STRIPE_YEARLY_PRICE_ID: price_ci_placeholder
-      NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL_URL: http://localhost:3000
 
     steps:
       - uses: actions/checkout@v4
@@ -78,3 +81,23 @@ jobs:
 
       - name: Build
         run: bun run build
+
+  docker:
+    name: Docker image (build only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Same Dockerfile as the release, never pushed: a broken image is caught on the pull request.
+      - name: Build the production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dockerfile
+          push: false
+          tags: foothubgo:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

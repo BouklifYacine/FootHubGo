@@ -4,8 +4,10 @@
  * match, messages, a poll, an injury and a pending join request.
  *
  *   bun run db:seed            # wipes the demo accounts (@foothub.test) then recreates them
+ *   bun run db:seed --force    # same on a database that is not local (a shared staging database...)
  *
- * NEVER run it in production: it refuses to when NODE_ENV=production.
+ * NEVER run it in production: it refuses to when NODE_ENV=production, and on a database that is not
+ * local (localhost or the `db` service of docker-compose.dev.yml) unless `--force` is passed.
  * Every account uses the password "motdepasse123".
  */
 import "dotenv/config";
@@ -18,6 +20,30 @@ if (process.env.NODE_ENV === "production") {
   console.error("db:seed is for local development only (NODE_ENV=production).");
   process.exit(1);
 }
+
+/** Hosts of a local database: this machine, or the PostgreSQL service of docker-compose.dev.yml. */
+const LOCAL_DB_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "db", "postgres", "host.docker.internal"]);
+
+function seedTarget() {
+  try {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+    return { host: url.hostname, label: `${url.hostname}${url.port ? `:${url.port}` : ""}${url.pathname}` };
+  } catch {
+    return null;
+  }
+}
+
+const target = seedTarget();
+if (!target) {
+  console.error("DATABASE_URL is missing or invalid.");
+  process.exit(1);
+}
+const force = process.argv.includes("--force");
+if (!LOCAL_DB_HOSTS.has(target.host) && !force) {
+  console.error(`Refusing to seed ${target.label}: not a local database. Pass --force if you really mean it.`);
+  process.exit(1);
+}
+console.log(`Seeding ${target.label}: the demo accounts (@foothub.test) and their clubs are wiped first.`);
 
 const PASSWORD = "motdepasse123";
 const DOMAIN = "foothub.test";

@@ -1,7 +1,7 @@
 import { prisma } from "@/prisma";
 import { formatDateTime } from "@/lib/format";
 import { TEAM_TIME_ZONE } from "@/features/events/recurrence";
-import { notifyUser, notifyUsers } from "@/features/notifications/server/notify-user";
+import { notifyUsers } from "@/features/notifications/server/notify-user";
 import { MOTM_MIN_NOMINEES, motmClosedBefore, motmOpenRange, motmWindow, motmWinners } from "../rules";
 import { getMotmTallies, presentPlayersWhere } from "./queries";
 
@@ -57,11 +57,10 @@ export async function closeDueMotmVotes(now = new Date()) {
     const { count } = await prisma.event.updateMany({ where: { id: event.id, motmClosedAt: null }, data: { motmClosedAt: now } });
     if (count === 0) continue;
 
-    const result = motmWinners(await getMotmTallies({ eventId: event.id }));
+    const result = motmWinners(await getMotmTallies({ eventIds: [event.id] }));
     const shared = result.winnerIds.length > 1;
-    for (const userId of result.winnerIds) {
-      await notifyUser({
-        userId,
+    if (result.winnerIds.length > 0) {
+      await notifyUsers(result.winnerIds, {
         type: "MAN_OF_THE_MATCH",
         title: shared ? "Co-homme du match !" : "Tu es l'homme du match !",
         message: `${result.votes} vote${result.votes > 1 ? "s" : ""} de tes coéquipiers ${event.opponent ? `contre ${event.opponent}` : `: ${event.title}`}. Bravo !`,

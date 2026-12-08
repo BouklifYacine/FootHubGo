@@ -65,6 +65,7 @@ export function InjuryFormDialog({ injury, open, onOpenChange }: Props) {
 }
 
 function InjuryForm({ injury, onSuccess }: { injury?: PlayerInjury; onSuccess: () => void }) {
+  // + `events.all`: an injured player can't be called up (call-up picker of the event pages).
   const options = { invalidate: injuryInvalidation, onSuccess };
   const report = useActionMutation(reportInjury, options);
   const update = useActionMutation(updateInjury, options);

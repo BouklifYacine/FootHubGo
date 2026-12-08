@@ -92,11 +92,11 @@ function SidebarLink({ item, count }: { item: NavItem; count: number }) {
         <Link href={item.href} onClick={() => setOpenMobile(false)} data-tour={item.tour}>
           <item.icon />
           <span>{item.title}</span>
+          {/* Read with the link (an aria-label on the badge div would be ignored). */}
+          {count > 0 && item.badge && <span className="sr-only">, {badgeLabel(item.badge, count)}</span>}
         </Link>
       </SidebarMenuButton>
-      {count > 0 && item.badge && (
-        <SidebarMenuBadge aria-label={badgeLabel(item.badge, count)}>{badgeText(count)}</SidebarMenuBadge>
-      )}
+      {count > 0 && item.badge && <SidebarMenuBadge aria-hidden>{badgeText(count)}</SidebarMenuBadge>}
     </SidebarMenuItem>
   );
 }

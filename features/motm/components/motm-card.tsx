@@ -16,6 +16,7 @@ import { useEventMotm } from "../hooks/use-event-motm";
 import { MOTM_VOTE_HOURS } from "../rules";
 import type { EventMotm } from "../types";
 
+
 /** Event page block: the man-of-the-match vote (open 48h after the match), then the winner. */
 export function MotmCard({ eventId }: { eventId: string }) {
   const { data, isPending, error, refetch } = useEventMotm(eventId);
@@ -44,7 +45,8 @@ export function MotmCard({ eventId }: { eventId: string }) {
 function OpenVote({ eventId, motm }: { eventId: string; motm: EventMotm }) {
   const [choice, setChoice] = useState<string | null>(motm.myVote);
   const vote = useActionMutation(voteManOfTheMatch, {
-    invalidate: [queryKeys.events.motm(eventId), queryKeys.home],
+    // `events.all` holds this vote and the agenda ("Vote homme du match" badge until the user has voted).
+    invalidate: [queryKeys.events.all, queryKeys.home],
   });
   const voted = motm.nominees.find((nominee) => nominee.userId === motm.myVote);
 

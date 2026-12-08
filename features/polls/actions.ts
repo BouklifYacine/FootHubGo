@@ -47,13 +47,16 @@ export const vote = action(voteSchema, async ({ pollId, choices }) => {
   const error = voteError(poll, choices);
   if (error) throw new AppError(error);
 
-  await prisma.$transaction([
-    prisma.pollResponse.deleteMany({ where: { pollId: poll.id, userId: user.id } }),
-    prisma.pollResponse.createMany({
+  // Serialized per (poll, voter): two concurrent votes (double tap, two tabs) can't both insert their
+  // choice after the other's delete, which would leave two answers on a single-choice poll.
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`poll-vote:${poll.id}:${user.id}`}))`;
+    await tx.pollResponse.deleteMany({ where: { pollId: poll.id, userId: user.id } });
+    await tx.pollResponse.createMany({
       data: choices.map((choice) => ({ pollId: poll.id, userId: user.id, choice })),
       skipDuplicates: true,
-    }),
-  ]);
+    });
+  });
   return { message: choices.length > 0 ? "Vote enregistré" : "Vote retiré" };
 });
 

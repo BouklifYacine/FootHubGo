@@ -33,19 +33,21 @@ async function claimEvent(event: Stripe.Event): Promise<"claimed" | "handled" | 
   return existing?.handledAt ? "handled" : "busy";
 }
 
-// Called by Stripe (not by the app): stays a REST route, authenticated by the signature.
+/**
+ * Called by Stripe (not by the app): stays a REST route, authenticated by the signature. Billing is an
+ * optional demo (`billingEnabled()`), but this route always verifies and handles the events it gets:
+ * without a webhook secret nothing passes, and a late event of a demo subscription stays consistent.
+ */
 export async function POST(request: NextRequest) {
   const signature = request.headers.get("stripe-signature");
   if (!signature) return NextResponse.json({ message: "Signature manquante" }, { status: 400 });
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) return NextResponse.json({ message: "Webhook non configuré" }, { status: 400 });
 
   let event: Stripe.Event;
   try {
     // Async: works with every crypto provider (Node, and Web Crypto under Bun / edge runtimes).
-    event = await getStripe().webhooks.constructEventAsync(
-      await request.text(),
-      signature,
-      process.env.STRIPE_WEBHOOK_SECRET as string,
-    );
+    event = await getStripe().webhooks.constructEventAsync(await request.text(), signature, secret);
   } catch {
     return NextResponse.json({ message: "Signature invalide" }, { status: 400 });
   }

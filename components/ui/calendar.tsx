@@ -7,10 +7,16 @@ import {
   ChevronRightIcon,
 } from "lucide-react"
 import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker"
+import { fr } from "react-day-picker/locale"
 
 import { cn } from "@/lib/utils"
 import { Button, buttonVariants } from "@/components/ui/button"
 
+/** Years offered by the month / year dropdowns (react-day-picker stops at the current year by default). */
+const YEARS_BACK = 10
+const YEARS_AHEAD = 5
+
+/** French calendar, weeks start on Monday. */
 function Calendar({
   className,
   classNames,
@@ -19,11 +25,16 @@ function Calendar({
   buttonVariant = "ghost",
   formatters,
   components,
+  locale = fr,
+  weekStartsOn = 1,
+  startMonth,
+  endMonth,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
   const defaultClassNames = getDefaultClassNames()
+  const thisYear = new Date().getFullYear()
 
   return (
     <DayPicker
@@ -35,9 +46,13 @@ function Calendar({
         className
       )}
       captionLayout={captionLayout}
+      locale={locale}
+      weekStartsOn={weekStartsOn}
+      startMonth={startMonth ?? new Date(thisYear - YEARS_BACK, 0)}
+      endMonth={endMonth ?? new Date(thisYear + YEARS_AHEAD, 11)}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString("default", { month: "short" }),
+          date.toLocaleString("fr-FR", { month: "short" }),
         ...formatters,
       }}
       classNames={{
@@ -187,7 +202,7 @@ function CalendarDayButton({
       ref={ref}
       variant="ghost"
       size="icon"
-      data-day={day.date.toLocaleDateString()}
+      data-day={day.date.toLocaleDateString("fr-FR")}
       data-selected-single={
         modifiers.selected &&
         !modifiers.range_start &&

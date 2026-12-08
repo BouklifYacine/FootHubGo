@@ -1,4 +1,5 @@
 import { prisma } from "@/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { AppError, forbidden, notFound } from "@/lib/errors";
 
 /**
@@ -7,19 +8,29 @@ import { AppError, forbidden, notFound } from "@/lib/errors";
  * A section / club channel also requires being a CURRENT member of the section / club (defense against a
  * stale participant row).
  */
+/**
+ * Conversations `userId` may see: DMs and groups (participation is enough), section / club channels
+ * only while they are a CURRENT member of the section / club. Shared by every read and emit, so a
+ * stale participant row never leaks a channel's messages.
+ */
+export const visibleConversationWhere = (userId: string): Prisma.ConversationWhereInput => ({
+  OR: [
+    { teamId: null, clubId: null },
+    { team: { members: { some: { userId } } } },
+    { club: { members: { some: { userId } } } },
+  ],
+});
+
+/** Same rule seen from the participants of one channel: who of them is still a member of its section / club. */
+export function currentParticipantsWhere(conversation: { teamId: string | null; clubId: string | null }): Prisma.ConversationParticipantWhereInput {
+  if (conversation.teamId) return { user: { memberships: { some: { teamId: conversation.teamId } } } };
+  if (conversation.clubId) return { user: { clubMembership: { clubId: conversation.clubId } } };
+  return {};
+}
+
 export async function requireParticipant(userId: string, conversationId: string) {
   const participant = await prisma.conversationParticipant.findFirst({
-    where: {
-      userId,
-      conversationId,
-      conversation: {
-        OR: [
-          { teamId: null, clubId: null },
-          { team: { members: { some: { userId } } } },
-          { club: { members: { some: { userId } } } },
-        ],
-      },
-    },
+    where: { userId, conversationId, conversation: visibleConversationWhere(userId) },
     include: { conversation: { select: { id: true, type: true, teamId: true } } },
   });
   if (!participant) throw notFound("Conversation introuvable");

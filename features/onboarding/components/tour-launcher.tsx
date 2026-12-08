@@ -51,6 +51,9 @@ export function TourLauncher() {
   useEffect(() => {
     if (!ready || !role || running.current) return;
     running.current = true;
+    let tour: ReturnType<typeof driver> | null = null;
+    /** Torn down by the cleanup (left the home, signed out): not "seen", it shows again next time. */
+    let cancelled = false;
     // Let the home finish its layout (cards, bottom tabs) before measuring the anchors.
     const timer = window.setTimeout(() => {
       const steps = buildTour(role, { sectionCount: team?.sections.length ?? 1, find: findVisible, iosInstallHint });
@@ -58,7 +61,7 @@ export function TourLauncher() {
         running.current = false;
         return;
       }
-      const tour = driver({
+      tour = driver({
         steps: steps.map((step) => ({
           element: step.element,
           popover: { title: step.title, description: step.text, side: sideFor(step.anchor, isMobile), align: "center" },
@@ -76,6 +79,8 @@ export function TourLauncher() {
         smoothScroll: true,
         onDestroyed: () => {
           running.current = false;
+          tour = null;
+          if (cancelled) return;
           markSeen.mutate(tourKey(role, iosInstallHint));
           if (replay) router.replace("/app", { scroll: false });
         },
@@ -83,7 +88,10 @@ export function TourLauncher() {
       tour.drive();
     }, 700);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
+      // Never leave the overlay and its popover on screen once the launcher is gone.
+      tour?.destroy();
       running.current = false;
     };
     // Starts once per arrival on the home (or per replay); the rest is read when it starts.

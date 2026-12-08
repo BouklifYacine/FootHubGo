@@ -9,11 +9,8 @@ export const queryKeys = {
   me: {
     all: ["me"] as const,
     profile: ["me", "profile"] as const,
-    accounts: ["me", "accounts"] as const,
     team: ["me", "team"] as const,
     joinRequests: ["me", "join-requests"] as const,
-    callUps: ["me", "call-ups"] as const,
-    attendances: ["me", "attendances"] as const,
     /** Navigation badges (call-ups to answer, join requests to review). */
     badges: ["me", "badges"] as const,
     /** Onboarding tours already seen. */
@@ -39,7 +36,6 @@ export const queryKeys = {
   events: {
     all: ["events"] as const,
     list: (filters: Record<string, unknown>) => ["events", "list", filters] as const,
-    calendar: ["events", "calendar"] as const,
     detail: (eventId: string) => ["events", "detail", eventId] as const,
     callUps: (eventId: string) => ["events", "detail", eventId, "call-ups"] as const,
     /** Man-of-the-match vote of a match. */
@@ -50,7 +46,6 @@ export const queryKeys = {
 
   stats: {
     all: ["stats"] as const,
-    teams: ["stats", "teams"] as const,
     team: (teamId: string) => ["stats", "teams", teamId] as const,
     /** Season playing time (and man-of-the-match awards) of the section's players. */
     teamPlayers: (teamId: string) => ["stats", "teams", teamId, "players"] as const,
@@ -86,8 +81,6 @@ export const queryKeys = {
   admin: {
     all: ["admin"] as const,
     users: (filters: Record<string, unknown>) => ["admin", "users", filters] as const,
-    userCount: ["admin", "user-count"] as const,
-    revenue: ["admin", "revenue"] as const,
     stats: ["admin", "stats"] as const,
   },
 };

@@ -4,8 +4,7 @@
   },
   "tailwindCSS.classAttributes": [
     "class",
-    "className",
-    "theme"
+    "className"
   ],
   "tailwindCSS.experimental.classRegex": [
     [
@@ -13,8 +12,8 @@
       "[\"'`]([^\"'`]*).*?[\"'`]"
     ],
     [
-      "createTheme(?:<\\w+>)?\\s*\\(([^)]*)\\)",
-      "{?\\s?[\\w].*:\\s*?[\"'`]([^\"'`]*).*?,?\\s?}?"
+      "cva\\(([^)]*)\\)",
+      "[\"'`]([^\"'`]*).*?[\"'`]"
     ]
   ]
 }

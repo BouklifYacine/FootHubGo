@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { headers } from "next/headers";
 import { getSession, findMembership } from "@/lib/auth/session";
 import { clientIpFrom } from "@/lib/client-ip";
@@ -6,16 +7,30 @@ import { AuthLayout } from "@/features/auth/components/auth-layout";
 import { findInviteTarget } from "@/features/team/server/invite-codes";
 import { JoinInviteCard } from "@/features/team/components/join-invite";
 
-export const metadata: Metadata = { title: "Invitation", robots: { index: false } };
+type Props = { params: Promise<{ code: string }> };
+
+/**
+ * One lookup per request: the metadata and the page share it, so opening a link counts once in the
+ * per-IP rate limit of invite lookups.
+ */
+const lookupInvite = cache(async (code: string) => findInviteTarget(code, clientIpFrom(await headers())));
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const target = await lookupInvite((await params).code);
+  const robots = { index: false, follow: false };
+  if (!target || target === "rate-limited") return { title: "Invitation", robots };
+  const title = `Rejoins ${target.name} · ${target.club.name}`;
+  const description = `Tu es invité dans la section ${target.name} du club ${target.club.name} sur FootHubGo.`;
+  return { title, description, robots, openGraph: { title, description } };
+}
 
 /**
  * Invite link shared by a coach (`/join/CODE`): shows the club and section. Signed out: sign up or
  * sign in, then come back here (`?next=`). Signed in: one tap to join (a GET never joins by itself).
  */
-export default async function JoinCodePage({ params }: { params: Promise<{ code: string }> }) {
+export default async function JoinCodePage({ params }: Props) {
   const { code } = await params;
-  const [session, requestHeaders] = await Promise.all([getSession(), headers()]);
-  const target = await findInviteTarget(code, clientIpFrom(requestHeaders));
+  const [session, target] = await Promise.all([getSession(), lookupInvite(code)]);
 
   let membership: { clubId: string; clubName: string; sectionIds: string[] } | null = null;
   if (session) {

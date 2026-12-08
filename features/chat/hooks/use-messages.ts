@@ -22,5 +22,5 @@ export function useMessages(conversationId: string) {
   });
 }
 
-/** The realtime "chat:message_deleted" event updates the cache (this tab included). */
-export const useDeleteMessage = () => useActionMutation(deleteMessage, { toast: false });
+/** The realtime "chat:message_deleted" event updates the cache (this tab included): silent success, errors shown. */
+export const useDeleteMessage = () => useActionMutation(deleteMessage, { toast: "errors" });

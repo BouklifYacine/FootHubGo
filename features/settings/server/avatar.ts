@@ -8,7 +8,7 @@ import { avatarPrefix, ownedAvatarKey, s3, S3_BUCKET } from "@/lib/s3";
  */
 export async function deleteOwnAvatar(url: string | null | undefined, userId: string) {
   const key = ownedAvatarKey(url, userId);
-  if (!key) return;
+  if (!key || !S3_BUCKET) return;
   await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key })).catch((error) => {
     console.error("[avatar] delete failed", key, error instanceof Error ? error.message : error);
   });
@@ -16,6 +16,8 @@ export async function deleteOwnAvatar(url: string | null | undefined, userId: st
 
 /** Deletes every stored avatar of a user (account deletion). */
 export async function deleteAllAvatars(userId: string) {
+  // No storage configured: nothing was ever uploaded (and no slow credential lookup).
+  if (!S3_BUCKET) return;
   try {
     const { Contents = [] } = await s3.send(
       new ListObjectsV2Command({ Bucket: S3_BUCKET, Prefix: avatarPrefix(userId), MaxKeys: 1000 }),

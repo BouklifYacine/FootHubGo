@@ -5,9 +5,10 @@ import { z } from "zod";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/prisma";
 import { action } from "@/lib/actions/action";
-import { requireUser } from "@/lib/auth/session";
+import { getSession, requireUser } from "@/lib/auth/session";
 import { syncChatOnClubLeft } from "@/features/team/server/team-chat";
-import { AppError } from "@/lib/errors";
+import { dropFutureParticipation, notifyCancelledRides } from "@/features/clubs/server/membership";
+import { AppError, unauthorized } from "@/lib/errors";
 import { hashPassword } from "@/lib/argon2";
 import { detectImageType, imageExtension } from "@/lib/image-type";
 import { enforceRateLimit, rateLimiter } from "@/lib/rate-limit";
@@ -47,6 +48,8 @@ import {
 
 /** Codes sent to a new address: 3 per hour per user (each one is an email). */
 const emailChangeRequests = rateLimiter("email-change-requests", { max: 3, windowMs: 60 * 60_000 });
+/** Code checks: 10 per user every 10 minutes, on top of the 3 attempts per code. */
+const emailChangeConfirms = rateLimiter("email-change-confirms", { max: 10, windowMs: 10 * 60_000 });
 const avatarUploads = rateLimiter("avatar-uploads", { max: 10, windowMs: 60 * 60_000 });
 
 export const updateName = action(updateNameSchema, async ({ name, password }) => {
@@ -117,21 +120,25 @@ export const requestEmailChange = action(updateEmailSchema, async ({ email, pass
 /** Step 2: the code proves the new address; the email changes and every session is closed. */
 export const confirmEmailChange = action(confirmEmailChangeSchema, async ({ code }) => {
   const user = await requireUser();
+  enforceRateLimit([[emailChangeConfirms, user.id]], "Trop de tentatives. Réessaie dans 10 minutes.");
   const identifier = emailChangeIdentifier(user.id);
   const row = await prisma.verification.findFirst({ where: { identifier }, orderBy: { expiresAt: "desc" } });
   const pending = row && parsePendingEmailChange(row.value);
   if (!row || !pending) throw new AppError("Aucun changement d'email en cours");
 
+  // The attempt is counted BEFORE the check, with a conditional write: parallel requests read the
+  // same row and only one of them can count its attempt, the others are refused unchecked (else
+  // a burst of requests would all see `attempts: 0` and get far more than 3 guesses).
+  const counted = await prisma.verification.updateMany({
+    where: { id: row.id, value: row.value },
+    data: { value: JSON.stringify({ ...pending, attempts: pending.attempts + 1 }), updatedAt: new Date() },
+  });
+  if (counted.count === 0) throw new AppError("Une vérification est déjà en cours, réessaie");
+
   const check = checkEmailChangeCode({ pending, expiresAt: row.expiresAt, code, userId: user.id, secret: appSecret() });
   if (check !== "ok") {
-    if (check === "invalid" && pending.attempts + 1 < EMAIL_CHANGE_MAX_ATTEMPTS) {
-      await prisma.verification.update({
-        where: { id: row.id },
-        data: { value: JSON.stringify({ ...pending, attempts: pending.attempts + 1 }), updatedAt: new Date() },
-      });
-      throw new AppError("Code incorrect");
-    }
-    await prisma.verification.delete({ where: { id: row.id } });
+    if (check === "invalid" && pending.attempts + 1 < EMAIL_CHANGE_MAX_ATTEMPTS) throw new AppError("Code incorrect");
+    await prisma.verification.deleteMany({ where: { id: row.id } });
     throw new AppError(check === "expired" ? "Code expiré, recommencez" : "Trop de tentatives, recommencez");
   }
 
@@ -171,9 +178,23 @@ export const updatePassword = action(updatePasswordSchema, async ({ currentPassw
   return { message: "Mot de passe modifié, reconnecte-toi" };
 });
 
+/** An account without password (Google / GitHub) proves it is its owner with a recent sign-in. */
+const FRESH_SESSION_MINUTES = 10;
+
 export const deleteAccount = action(deleteAccountSchema, async ({ password }) => {
-  const user = await requireUser();
-  await verifyCurrentPassword(user.id, password, { required: false });
+  const session = await getSession();
+  if (!session?.user?.id) throw unauthorized();
+  const user = session.user;
+  const account = await verifyCurrentPassword(user.id, password, { required: false });
+  if (!account) {
+    const signedInAt = new Date(session.session.createdAt).getTime();
+    if (!(Date.now() - signedInAt <= FRESH_SESSION_MINUTES * 60_000)) {
+      throw new AppError(
+        `Par sécurité, reconnecte-toi puis supprime ton compte dans les ${FRESH_SESSION_MINUTES} minutes qui suivent.`,
+        403,
+      );
+    }
+  }
 
   // The owner pays the club subscription and is the only one who can delete the club: they must
   // hand the club over (or delete it) first. Other members are removed from their club by the DB
@@ -195,17 +216,22 @@ export const deleteAccount = action(deleteAccountSchema, async ({ password }) =>
 
   // Sessions, accounts, subscription... are removed by `onDelete: Cascade`.
   // Notifications sent to others keep no trace of the deleted user's name or photo.
-  await prisma.$transaction([
-    prisma.notification.updateMany({
+  // Messages and polls stay, without author ("Ancien membre"); the passengers of the user's upcoming
+  // rides are told their car is cancelled.
+  const cancelledRides = await prisma.$transaction(async (tx) => {
+    const rides = await dropFutureParticipation(tx, user.id, clubMember?.sectionMemberships.map((m) => m.teamId) ?? []);
+    await tx.notification.updateMany({
       where: { fromUserName: user.name },
       data: { fromUserName: null, fromUserImage: null },
-    }),
-    prisma.user.delete({ where: { id: user.id } }),
-  ]);
+    });
+    await tx.user.delete({ where: { id: user.id } });
+    return rides;
+  });
   await disconnectUserSockets(user.id);
   if (clubMember) {
     await syncChatOnClubLeft(clubMember.clubId, clubMember.sectionMemberships.map((m) => m.teamId), user.id);
   }
+  await notifyCancelledRides(cancelledRides);
   await sendEmail({
     to: user.email,
     subject: "Compte supprimé",

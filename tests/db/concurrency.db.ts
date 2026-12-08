@@ -4,6 +4,9 @@ import { prisma } from "@/prisma";
 import { removeFromSection } from "@/features/clubs/server/membership";
 import { bookSeat } from "@/features/carpool/actions";
 import { sendMessage } from "@/features/chat/actions/messages";
+import { confirmEmailChange } from "@/features/settings/actions";
+import { emailChangeIdentifier, hashEmailChangeCode } from "@/features/settings/email-change";
+import { appSecret } from "@/lib/signed-token";
 import { asUser } from "./setup";
 import { addMember, createClub, createEvent, createPlayer, createSection, createUser, sectionConversation } from "./factories";
 
@@ -61,6 +64,32 @@ test("carpool: the last seat goes to one passenger only", async () => {
 
   expect(results.filter((result) => result.success)).toHaveLength(1);
   expect(await prisma.ridePassenger.count({ where: { rideId: ride.id } })).toBe(1);
+});
+
+test("email change: a burst of wrong codes gets no more than 3 checks", async () => {
+  const user = await createUser();
+  const now = new Date();
+  const pending = { email: "new-address@db.test", codeHash: hashEmailChangeCode(user.id, "123456", appSecret()), attempts: 0 };
+  await prisma.verification.create({
+    data: {
+      id: crypto.randomUUID(),
+      identifier: emailChangeIdentifier(user.id),
+      value: JSON.stringify(pending),
+      expiresAt: new Date(now.getTime() + 10 * 60_000),
+      createdAt: now,
+      updatedAt: now,
+    },
+  });
+
+  const results = await Promise.all(
+    Array.from({ length: 10 }, (_, i) => asUser(user, () => confirmEmailChange({ code: String(100000 + i) }))),
+  );
+
+  // "Code incorrect" / "Trop de tentatives, recommencez": the code was really compared.
+  const checked = results.filter((result) => /^Code incorrect|^Trop de tentatives, recommencez/.test(result.message));
+  expect(checked.length).toBeGreaterThanOrEqual(1);
+  expect(checked.length).toBeLessThanOrEqual(3);
+  expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).email).toBe(user.email);
 });
 
 test("chat: 20 messages sent at once still respect the 15 per minute limit", async () => {

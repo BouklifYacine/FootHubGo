@@ -21,6 +21,9 @@ export function MessageList({ conversationId, myId, showSenders, typingNames }: 
   const bottom = useRef<HTMLDivElement>(null);
   const messages = data?.pages.toReversed().flatMap((page) => page.messages) ?? [];
   const lastId = messages.at(-1)?.id;
+  // Screen readers: only the newest message from someone else is announced (not the history, not mine).
+  const lastIncoming = messages.findLast((m) => m.senderId !== myId);
+  const announcement = lastIncoming && !lastIncoming.deletedForAll ? `${lastIncoming.senderName} : ${lastIncoming.content}` : "";
 
   // Follow the newest message (not when older pages are prepended).
   useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [lastId, typingNames.length]);
@@ -57,7 +60,19 @@ export function MessageList({ conversationId, myId, showSenders, typingNames }: 
               )}
               <p className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-70">
                 {formatTime(m.createdAt)}
-                {mine && !pending && (m.read ? <CheckCheck className="size-3" /> : <Check className="size-3" />)}
+                {mine && pending && <span className="sr-only">Envoi en cours</span>}
+                {mine && !pending &&
+                  (m.read ? (
+                    <>
+                      <CheckCheck className="size-3" aria-hidden />
+                      <span className="sr-only">Lu</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="size-3" aria-hidden />
+                      <span className="sr-only">Envoyé</span>
+                    </>
+                  ))}
               </p>
             </div>
             {!pending && !m.deletedForAll && (
@@ -104,6 +119,9 @@ export function MessageList({ conversationId, myId, showSenders, typingNames }: 
           {typingNames.join(", ")} {typingNames.length > 1 ? "écrivent" : "écrit"}...
         </p>
       )}
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <div ref={bottom} />
     </div>
   );

@@ -1,6 +1,7 @@
 import { prisma } from "@/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { notFound } from "@/lib/errors";
+import { seasonBounds } from "@/features/stats/season";
 import {
   MOTM_MIN_NOMINEES,
   hasMotm,
@@ -12,27 +13,51 @@ import {
   type MotmTally,
 } from "../rules";
 
-/** Votes per (match, nominee), as tallies for the pure rules. */
-export async function getMotmTallies(where: Prisma.MotmVoteWhereInput): Promise<MotmTally[]> {
-  const rows = await prisma.motmVote.groupBy({ by: ["eventId", "nomineeId"], where, _count: { _all: true } });
-  return rows.map((row) => ({ eventId: row.eventId, nomineeId: row.nomineeId, votes: row._count._all }));
+type TallyScope = { eventIds?: string[]; teamId?: string; startedFrom?: Date; startedBefore?: Date };
+
+/**
+ * Votes per (match, nominee), as tallies for the pure rules. Only the votes of CURRENT voters count:
+ * someone who left the section (or the club) since the match no longer weighs on its result.
+ */
+export async function getMotmTallies({ eventIds, teamId, startedFrom, startedBefore }: TallyScope): Promise<MotmTally[]> {
+  if (eventIds?.length === 0) return [];
+  const conditions = [
+    // The voter is still a member of the match's section.
+    Prisma.sql`EXISTS (SELECT 1 FROM "MembreEquipe" AS m WHERE m."userId" = v."voterId" AND m."equipeId" = e."equipeId")`,
+    ...(eventIds ? [Prisma.sql`v."eventId" IN (${Prisma.join(eventIds)})`] : []),
+    ...(teamId ? [Prisma.sql`e."equipeId" = ${teamId}`] : []),
+    ...(startedFrom ? [Prisma.sql`e."dateDebut" >= ${startedFrom}`] : []),
+    ...(startedBefore ? [Prisma.sql`e."dateDebut" < ${startedBefore}`] : []),
+  ];
+  return prisma.$queryRaw<MotmTally[]>`
+    SELECT v."eventId", v."nomineeId", COUNT(*)::int AS "votes"
+    FROM "motm_vote" AS v
+    JOIN "evenement" AS e ON e."id" = v."eventId"
+    WHERE ${Prisma.join(conditions, " AND ")}
+    GROUP BY v."eventId", v."nomineeId"`;
 }
 
-/** Man-of-the-match awards of the matches of a section whose vote is closed, per player. */
-export async function getSectionMotmAwards(teamId: string, now = new Date()) {
-  return motmAwardsByUser(await getMotmTallies({ event: { teamId, startDate: { lt: motmClosedBefore(now) } } }));
+/** Man-of-the-match awards of the matches of a section whose vote is closed (`season`: current season only), per player. */
+export async function getSectionMotmAwards(teamId: string, now = new Date(), { season = false } = {}) {
+  return motmAwardsByUser(
+    await getMotmTallies({
+      teamId,
+      startedBefore: motmClosedBefore(now),
+      startedFrom: season ? seasonBounds(now).start : undefined,
+    }),
+  );
 }
 
-/** How many times a user was man of the match (closed votes, any section). */
-export async function countMotmAwards(userId: string, now = new Date()) {
-  const closed = { startDate: { lt: motmClosedBefore(now) } };
+/** How many times a user was man of the match (closed votes, any section; `season`: current season only). */
+export async function countMotmAwards(userId: string, now = new Date(), { season = false } = {}) {
+  const startDate = { lt: motmClosedBefore(now), ...(season && { gte: seasonBounds(now).start }) };
   const events = await prisma.motmVote.findMany({
-    where: { nomineeId: userId, event: closed },
+    where: { nomineeId: userId, event: { startDate } },
     distinct: ["eventId"],
     select: { eventId: true },
   });
   if (events.length === 0) return 0;
-  const awards = motmAwardsByUser(await getMotmTallies({ eventId: { in: events.map((event) => event.eventId) } }));
+  const awards = motmAwardsByUser(await getMotmTallies({ eventIds: events.map((event) => event.eventId) }));
   return awards.get(userId) ?? 0;
 }
 
@@ -65,7 +90,8 @@ export async function getEventMotm(eventId: string, teamId: string, viewer: { us
     prisma.teamMember.count({ where: { teamId, role: "COACH" } }),
     prisma.callUp.findUnique({ where: { userId_eventId: { userId: viewer.userId, eventId: event.id } }, select: { status: true } }),
     prisma.motmVote.findUnique({ where: { eventId_voterId: { eventId: event.id, voterId: viewer.userId } }, select: { nomineeId: true } }),
-    prisma.motmVote.count({ where: { eventId: event.id } }),
+    // Same rule as the tallies: only the votes of current members of the section.
+    prisma.motmVote.count({ where: { eventId: event.id, voter: { memberships: { some: { teamId } } } } }),
   ]);
   if (nominees.length < MOTM_MIN_NOMINEES) return null;
 
@@ -78,7 +104,7 @@ export async function getEventMotm(eventId: string, teamId: string, viewer: { us
 
   let results = null;
   if (window.state === "closed") {
-    const tallies = await getMotmTallies({ eventId: event.id });
+    const tallies = await getMotmTallies({ eventIds: [event.id] });
     const { winnerIds, votes } = motmWinners(tallies);
     const votesOf = (userId: string) => tallies.find((tally) => tally.nomineeId === userId)?.votes ?? 0;
     results = {

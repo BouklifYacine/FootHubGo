@@ -162,6 +162,10 @@ model JoinRequest {
   team       Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  /// One pending request per user and section (also makes concurrent sends safe, audit F10).
+  @@unique([userId, teamId], map: "demande_adhesion_one_pending_key", where: raw("statut = 'ATTENTE'"))
+  @@index([teamId, status])
+  @@index([userId, status])
   @@map("demande_adhesion")
 }
 
@@ -178,6 +182,7 @@ model Injury {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, startDate])
+  @@index([teamId])
   @@map("blessure")
 }
 
@@ -248,6 +253,8 @@ model Event {
   @@index([teamId])
   @@index([clubId, startDate])
   @@index([seriesId])
+  /// Jobs (reminders, man of the match) scan every club by start date.
+  @@index([startDate])
   @@map("evenement")
 }
 
@@ -258,12 +265,14 @@ model Poll {
   isMulti   Boolean        @default(false)
   expiresAt DateTime?
   createdAt DateTime       @default(now())
-  creatorId String         @map("createurId")
+  /// null = the creator deleted their account (the poll and its votes stay with the section).
+  creatorId String?        @map("createurId")
   teamId    String         @map("equipeId")
   responses PollResponse[]
-  creator   User           @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator   User?          @relation(fields: [creatorId], references: [id], onDelete: SetNull)
   team      Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
+  @@index([teamId, createdAt])
   @@map("sondage")
 }
 
@@ -284,15 +293,18 @@ model PollResponse {
 
 /// Belongs to a club (`clubId`); legacy rows of users who owned no club keep `userId` instead.
 model Subscription {
-  id        String             @id @default(cuid())
-  clubId    String?            @unique
-  userId    String?            @unique
-  plan      Plan
-  period    SubscriptionPeriod @map("periode")
-  startDate DateTime           @default(now()) @map("datedebut")
-  endDate   DateTime           @updatedAt @map("datefin")
-  club      Club?              @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  user      User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                   String             @id @default(cuid())
+  clubId               String?            @unique
+  userId               String?            @unique
+  plan                 Plan
+  period               SubscriptionPeriod @map("periode")
+  startDate            DateTime           @default(now()) @map("datedebut")
+  /// Set from Stripe (current period end), never touched by other updates.
+  endDate              DateTime           @map("datefin")
+  /// Stripe subscription id (`sub_...`), when known.
+  stripeSubscriptionId String?            @unique
+  club                 Club?              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user                 User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("abonnement")
 }
@@ -363,6 +375,7 @@ model Attendance {
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, eventId])
+  @@index([eventId])
   @@map("presence")
 }
 
@@ -384,6 +397,7 @@ model PlayerStat {
   user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, eventId])
+  @@index([eventId])
   @@map("statistique_joueur")
 }
 
@@ -499,6 +513,7 @@ model Notification {
   @@index([userId, read])
   @@index([userId, delivered])
   @@index([createdAt])
+  @@index([userId, createdAt])
   @@map("notification")
 }
 
@@ -531,12 +546,15 @@ model ConversationParticipant {
   lastReadAt       DateTime?
   pinnedMessageIds String[]        @default([])
   role             ParticipantRole @default(MEMBER)
+  /// A private conversation "deleted" by this participant: hidden from their list until a new message.
+  hiddenAt         DateTime?
   userId           String
   conversationId   String
   conversation     Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, conversationId])
+  @@index([conversationId])
   @@map("conversation_participant")
 }
 
@@ -547,13 +565,16 @@ model Message {
   read           Boolean           @default(false)
   readAt         DateTime?
   deletedForAll  Boolean           @default(false)
-  senderId       String
+  /// null = the sender deleted their account (shown as "Ancien membre", the conversation stays readable).
+  senderId       String?
   conversationId String
   conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender         User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  sender         User?             @relation(fields: [senderId], references: [id], onDelete: SetNull)
   deletions      MessageDeletion[]
 
   @@index([conversationId, createdAt])
+  /// Per-sender rate limit (messages of the last minute).
+  @@index([senderId, createdAt])
   @@map("message")
 }
 

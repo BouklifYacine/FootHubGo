@@ -6,7 +6,12 @@
  * - API, auth, server actions (POST), Socket.IO: not touched at all.
  * - only immutable build assets (/_next/static, hashed names) and the icons are cached.
  * - push: shows the notification; tap: focuses an open tab on the notification's page or opens one.
- * Bump VERSION to drop the old caches.
+ *
+ * VERSION (manual, no build step): bump it ("v2", "v3"...) whenever this file, /offline.html or the
+ * precached icons change. Browsers then install the new worker (this file is served no-cache) and
+ * `activate` deletes every older `fhg-*` cache. Assets under /_next/static have hashed names: a new
+ * deploy does NOT need a bump for them (old entries are trimmed past MAX_ASSETS).
+ * Registered in production builds only (PwaSetup); in development only when push is turned on.
  */
 const VERSION = "v1";
 const PRECACHE = `fhg-precache-${VERSION}`;

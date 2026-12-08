@@ -1,6 +1,7 @@
 import { prisma } from "@/prisma";
 import { Prisma, type PlayerPosition, type TeamRole } from "@/generated/prisma/client";
-import { AppError } from "@/lib/errors";
+import { AppError, loggableError } from "@/lib/errors";
+import { notifyUsers } from "@/features/notifications/server/notify-user";
 import {
   syncChatOnClubLeft,
   syncChatOnMemberJoined,
@@ -56,12 +57,64 @@ export async function addToSection(
   return { joinedClub };
 }
 
+type Tx = Prisma.TransactionClient;
+
+/** A ride cancelled because its driver left the section (passengers to notify after the transaction). */
+export type CancelledRide = { eventId: string; matchName: string; passengerIds: string[] };
+
+/**
+ * Inside the removal transaction: the member's FUTURE involvement in the events of the sections they
+ * leave goes with them: their call-ups, the rides they drive (with the seats booked in them) and
+ * their own seats. Past events keep their history (stats, man of the match).
+ */
+export async function dropFutureParticipation(tx: Tx, userId: string, teamIds: string[], now = new Date()): Promise<CancelledRide[]> {
+  if (teamIds.length === 0) return [];
+  const future = { teamId: { in: teamIds }, startDate: { gt: now } };
+  // Locks the rides first (like a booking does), so no seat is booked in one while it is cancelled.
+  const rideIds = (
+    await tx.$queryRaw<{ id: string }[]>`
+      SELECT r."id" FROM "ride" AS r JOIN "evenement" AS e ON e."id" = r."eventId"
+      WHERE r."driverId" = ${userId} AND e."equipeId" IN (${Prisma.join(teamIds)}) AND e."dateDebut" > ${now}
+      FOR UPDATE OF r`
+  ).map((row) => row.id);
+  const rides = await tx.ride.findMany({
+    where: { id: { in: rideIds } },
+    select: { event: { select: { id: true, title: true, opponent: true } }, passengers: { select: { userId: true } } },
+  });
+
+  await tx.ride.deleteMany({ where: { id: { in: rideIds } } });
+  await tx.ridePassenger.deleteMany({ where: { userId, event: future } });
+  await tx.callUp.deleteMany({ where: { userId, event: future } });
+
+  return rides
+    .filter((ride) => ride.passengers.length > 0)
+    .map<CancelledRide>((ride) => ({
+      eventId: ride.event.id,
+      matchName: ride.event.opponent ? `contre ${ride.event.opponent}` : ride.event.title,
+      passengerIds: ride.passengers.map((passenger) => passenger.userId),
+    }));
+}
+
+/** Tells the passengers of the cancelled rides (after the transaction: notifications are not rolled back). */
+export async function notifyCancelledRides(rides: CancelledRide[]) {
+  // Best effort: runs after the removal has committed, so a failed notification must neither fail the
+  // action nor skip what the caller does next (e.g. a passenger's account deleted at the same moment).
+  for (const ride of rides) {
+    await notifyUsers(ride.passengerIds, {
+      type: "CARPOOL",
+      title: "Covoiturage annulé",
+      message: `Le conducteur ne fait plus partie de la section : sa voiture pour le match ${ride.matchName} est annulée. Réserve une place dans une autre voiture.`,
+      url: `/app/events/${ride.eventId}`,
+    }).catch((error: unknown) => console.error("[carpool] cancelled ride notifications failed", loggableError(error)));
+  }
+}
+
 /**
  * Removes a user from one section. When it was their last section they leave the club
  * (club role, every channel and the club's groups), unless `keepInClub` (then it refuses).
  * Callers check the rules first (`leaveOutcome`, `removeMemberError`); the rules are checked again
  * here under a row lock, so two concurrent removals can neither drop the owner nor leave a club
- * member without any section.
+ * member without any section. Their future call-ups, rides and seats in the section go too.
  */
 export async function removeFromSection({
   userId,
@@ -74,7 +127,7 @@ export async function removeFromSection({
   clubId: string;
   keepInClub?: boolean;
 }) {
-  const leftClub = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     // Serializes every removal of this member: the next one re-reads the sections after this one.
     const [clubMember] = await tx.$queryRaw<{ role: string }[]>`
       SELECT "role" FROM "club_member" WHERE "userId" = ${userId} AND "clubId" = ${clubId} FOR UPDATE`;
@@ -86,21 +139,23 @@ export async function removeFromSection({
 
     if (sections.length > 1) {
       await tx.teamMember.delete({ where: { id: membership.id } });
-      return false;
+      return { leftClub: false, rides: await dropFutureParticipation(tx, userId, [teamId]) };
     }
     if (keepInClub) throw new AppError("C'est sa dernière section : retirez-le du club à la place");
     if (clubMember.role === "OWNER") {
       throw new AppError("Le propriétaire doit d'abord transmettre le club avant de le quitter");
     }
+    const rides = await dropFutureParticipation(tx, userId, [teamId]);
     // The section memberships go with the club membership (composite FK, cascade).
     await tx.clubMember.delete({ where: { userId } });
-    return true;
+    return { leftClub: true, rides };
   });
 
-  if (leftClub === null) return { leftClub: false };
-  if (leftClub) await syncChatOnClubLeft(clubId, [teamId], userId);
+  if (outcome === null) return { leftClub: false };
+  if (outcome.leftClub) await syncChatOnClubLeft(clubId, [teamId], userId);
   else await syncChatOnSectionLeft(teamId, userId);
-  return { leftClub };
+  await notifyCancelledRides(outcome.rides);
+  return { leftClub: outcome.leftClub };
 }
 
 /** User ids of a section's coaches and of the club OWNER / ADMIN (who manage the section). */

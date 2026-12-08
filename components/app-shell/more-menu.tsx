@@ -53,12 +53,12 @@ export function MoreMenu() {
             <li key={item.href}>
               <Row href={item.href} icon={item.icon} label={item.title}>
                 {item.badge && counts[item.badge] > 0 && (
-                  <span
-                    aria-label={badgeLabel(item.badge, counts[item.badge])}
-                    className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-white"
-                  >
-                    {badgeText(counts[item.badge])}
-                  </span>
+                  <>
+                    <span aria-hidden className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-white">
+                      {badgeText(counts[item.badge])}
+                    </span>
+                    <span className="sr-only">{badgeLabel(item.badge, counts[item.badge])}</span>
+                  </>
                 )}
               </Row>
             </li>

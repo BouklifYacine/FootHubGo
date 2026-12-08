@@ -1,9 +1,10 @@
 import { prisma } from "@/prisma";
 import type { NotificationType } from "@/generated/prisma/client";
-import { emitToUser, isUserConnected } from "@/server/realtime/emitter";
+import { connectedUserIds, emitToUser } from "@/server/realtime/emitter";
 import { pushCategoryOf } from "@/features/push/categories";
 import { notificationPayload } from "@/features/push/payload";
 import { sendPush } from "@/features/push/server/send-push";
+import type { NotificationDto } from "@/lib/realtime/protocol";
 import { toNotificationDto } from "./queries";
 import { loggableError } from "@/lib/errors";
 
@@ -18,19 +19,22 @@ export type NotifyUserInput = {
   url?: string;
 };
 
+/** Rows inserted per statement (a club-wide notification can target hundreds of members). */
+const INSERT_CHUNK = 500;
+
 /**
  * Persists a notification, sends it in realtime to the user's open tabs and by Web Push to their
  * devices (see `pushNotification`).
  */
 export async function notifyUser(input: NotifyUserInput) {
-  const dto = await storeAndEmit(input);
+  const [dto] = await storeAndEmit([input.userId], input);
   pushNotification([input.userId], input);
   return dto;
 }
 
-/** Notifies several users in parallel (one push batch for all of them). */
+/** Notifies several users with a few bulk queries (one push batch for all of them). */
 export async function notifyUsers(userIds: string[], input: Omit<NotifyUserInput, "userId">) {
-  const dtos = await Promise.all(userIds.map((userId) => storeAndEmit({ ...input, userId })));
+  const dtos = await storeAndEmit(userIds, input);
   pushNotification(userIds, input);
   return dtos;
 }
@@ -47,33 +51,40 @@ function pushNotification(userIds: string[], input: Omit<NotifyUserInput, "userI
 }
 
 /**
- * Stores the notification and emits it to the user's open tabs. `delivered` is only set when a
- * socket actually received it; otherwise the next fetch of the notification list picks it up
- * (see `getNotifications`).
+ * Stores the notifications (bulk insert) and emits them to the users' open tabs. `delivered` is only
+ * set for users whose socket actually received it; the others get it on the next fetch of the
+ * notification list (see `getNotifications`).
  */
-async function storeAndEmit(input: NotifyUserInput) {
-  const notification = await prisma.notification.create({
-    data: {
-      userId: input.userId,
-      type: input.type,
-      title: input.title,
-      message: input.message,
-      fromUserName: input.fromUserName ?? undefined,
-      fromUserImage: input.fromUserImage ?? undefined,
-      data: input.url ? { url: input.url } : undefined,
-    },
-  });
-  const dto = toNotificationDto(notification);
+async function storeAndEmit(userIds: string[], input: Omit<NotifyUserInput, "userId">): Promise<NotificationDto[]> {
+  if (userIds.length === 0) return [];
+  const data = {
+    type: input.type,
+    title: input.title,
+    message: input.message,
+    fromUserName: input.fromUserName ?? undefined,
+    fromUserImage: input.fromUserImage ?? undefined,
+    data: input.url ? { url: input.url } : undefined,
+  };
+  const notifications = [];
+  for (let start = 0; start < userIds.length; start += INSERT_CHUNK) {
+    const chunk = userIds.slice(start, start + INSERT_CHUNK);
+    notifications.push(...(await prisma.notification.createManyAndReturn({ data: chunk.map((userId) => ({ ...data, userId })) })));
+  }
 
   try {
-    if (await isUserConnected(input.userId)) {
-      emitToUser(input.userId, "notification:new", dto);
-      await prisma.notification.update({ where: { id: notification.id }, data: { delivered: true } });
+    const connected = await connectedUserIds(userIds);
+    const delivered = notifications.filter((notification) => connected.has(notification.userId));
+    for (const notification of delivered) emitToUser(notification.userId, "notification:new", toNotificationDto(notification));
+    if (delivered.length > 0) {
+      await prisma.notification.updateMany({
+        where: { id: { in: delivered.map((notification) => notification.id) } },
+        data: { delivered: true },
+      });
     }
   } catch (error) {
-    // Realtime is best effort: the notification is stored either way.
+    // Realtime is best effort: the notifications are stored either way.
     console.error("[notifications] realtime push failed", loggableError(error));
   }
 
-  return dto;
+  return notifications.map(toNotificationDto);
 }

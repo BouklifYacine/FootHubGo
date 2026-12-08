@@ -5,6 +5,7 @@ import { useSession } from "@/lib/auth-client";
 import { queryKeys } from "@/lib/query/keys";
 import { useSocketEvent } from "@/lib/realtime/use-socket-event";
 import { insertMessage, setConversations, setMessages, updateConversation, updateMessages } from "../cache";
+import { readByOpenConversation } from "./use-open-conversation";
 
 /**
  * Applies every chat socket event to the query cache. Mounted ONCE by the app shell, so the unread
@@ -25,11 +26,13 @@ export function useChatRealtime() {
       .getQueryData<{ id: string }[]>(queryKeys.chat.conversations)
       ?.some((c) => c.id === message.conversationId);
     if (!known) return void refetchConversations();
+    // The conversation open on screen: the message is read already (its view sends the receipt).
+    const unread = message.senderId !== myId && !readByOpenConversation(message.conversationId);
     updateConversation(queryClient, message.conversationId, (c) => ({
       ...c,
       lastMessage: message,
       updatedAt: message.createdAt,
-      unreadCount: message.senderId === myId ? c.unreadCount : c.unreadCount + 1,
+      unreadCount: unread ? c.unreadCount + 1 : c.unreadCount,
     }));
   });
 

@@ -9,10 +9,14 @@ import { MESSAGE_MAX_LENGTH } from "../schemas";
 
 type Props = { conversationId: string; disabledReason?: string; onTyping: (isTyping?: boolean) => void };
 
-/** Enter sends, Shift+Enter adds a line. */
+/** Enter sends, Shift+Enter adds a line. A message that could not be sent comes back in the field. */
 export function MessageComposer({ conversationId, disabledReason, onTyping }: Props) {
   const [content, setContent] = useState("");
-  const send = useSendMessage(conversationId);
+  // The field is cleared right away (the bubble shows at once); a failure gives the text back,
+  // unless something new was typed meanwhile: then it goes on the line above it.
+  const send = useSendMessage(conversationId, (failed) =>
+    setContent((current) => (current.trim() ? `${failed}\n${current}` : failed).slice(0, MESSAGE_MAX_LENGTH)),
+  );
 
   if (disabledReason) {
     return <p className="border-t p-4 text-center text-sm text-muted-foreground">{disabledReason}</p>;

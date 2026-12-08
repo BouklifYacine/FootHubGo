@@ -1,9 +1,10 @@
 import type { ReactElement } from "react";
 import { Resend } from "resend";
+import { loggableError } from "@/lib/errors";
 
 // Created on first send: importing this file must not require the API key (build without secrets).
 let resend: Resend | undefined;
-const FROM = process.env.RESEND_FROM_EMAIL ?? "FootHubGo <yacine@footygogo.com>";
+const FROM = process.env.RESEND_FROM_EMAIL || "FootHubGo <no-reply@localhost>";
 
 /**
  * Sends a React Email template. Never throws: an email failure is logged
@@ -24,10 +25,11 @@ export async function sendEmail({
   try {
     resend ??= new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({ from: FROM, to, subject, react: email, headers });
-    if (error) console.error("[email]", error);
+    // Resend's messages can quote the recipient: only the error kind and status are logged.
+    if (error) console.error("[email]", { name: error.name, statusCode: (error as { statusCode?: unknown }).statusCode });
     return !error;
   } catch (error) {
-    console.error("[email]", error);
+    console.error("[email]", loggableError(error));
     return false;
   }
 }

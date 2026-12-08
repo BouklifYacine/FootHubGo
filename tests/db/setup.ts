@@ -15,7 +15,7 @@ if (!/_test(\?|$)/.test(process.env.DATABASE_URL ?? "")) {
 export type TestUser = { id: string; name: string; email: string; image: string | null };
 
 /** Per-request identity (concurrent calls in one test can be made as different users). */
-type RequestContext = { user: TestUser | null; cookies: Map<string, string> };
+type RequestContext = { user: TestUser | null; cookies: Map<string, string>; signedInAt?: Date };
 
 type Shared = {
   storage: AsyncLocalStorage<RequestContext>;
@@ -40,9 +40,12 @@ export function asUser<T>(user: TestUser | null, run: () => Promise<T>, activeSe
   return storage.run({ user, cookies }, run);
 }
 
-/** Signs `user` in for the following calls of the test (null: signed out). */
-export function signInAs(user: TestUser | null, activeSection?: string) {
-  shared.context = { user, cookies: new Map(activeSection ? [["fhg-section", activeSection]] : []) };
+/**
+ * Signs `user` in for the following calls of the test (null: signed out). `signedInAt`: when the
+ * session was created (default: now), for the "recent sign-in" checks.
+ */
+export function signInAs(user: TestUser | null, activeSection?: string, signedInAt?: Date) {
+  shared.context = { user, cookies: new Map(activeSection ? [["fhg-section", activeSection]] : []), signedInAt };
 }
 
 export const sentEmails = () => shared.emails;
@@ -51,8 +54,8 @@ mock.module("@/auth", () => ({
   auth: {
     api: {
       getSession: async () => {
-        const { user } = current();
-        return user ? { user, session: { id: `session-${user.id}`, userId: user.id } } : null;
+        const { user, signedInAt = new Date() } = current();
+        return user ? { user, session: { id: `session-${user.id}`, userId: user.id, createdAt: signedInAt } } : null;
       },
     },
   },

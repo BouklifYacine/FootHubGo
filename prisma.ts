@@ -1,7 +1,12 @@
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-// Évite de multiples instanciations en dev (hot reload)
+/**
+ * ONE client per process, kept on `globalThis` in every environment (production included):
+ * `server.ts` (loaded by tsx: jobs, Socket.IO) and the Next bundle (actions, routes) are two module
+ * graphs in the same process, so a module variable would open two connection pools. In dev it also
+ * survives hot reloads.
+ */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createPrismaClient() {
@@ -12,8 +17,4 @@ function createPrismaClient() {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+export const prisma = (globalForPrisma.prisma ??= createPrismaClient());

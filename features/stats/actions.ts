@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { prisma } from "@/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { action } from "@/lib/actions/action";
 import { requireCoach } from "@/lib/auth/session";
 import { AppError, notFound } from "@/lib/errors";
@@ -64,6 +65,22 @@ async function assertPlayerTotals(
   }
 }
 
+/**
+ * Writes the score and the event's home / away in one transaction, under the event row lock that
+ * `offerRide` and `updateEvent` take too: a match with rides can't be switched to "home" (the rides
+ * would be dropped silently), and no ride can slip in meanwhile.
+ */
+async function writeTeamStats(eventId: string, isHome: boolean, write: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "evenement" WHERE "id" = ${eventId} FOR UPDATE`;
+    if (isHome && (await tx.ride.count({ where: { eventId } })) > 0) {
+      throw new AppError("Des covoiturages sont proposés pour ce match : il ne peut pas passer à domicile", 409);
+    }
+    await write(tx);
+    await tx.event.update({ where: { id: eventId }, data: { isHome } });
+  });
+}
+
 const toTeamStatData = (values: z.output<typeof teamStatsSchema>) => ({
   ...values,
   cleanSheet: values.goalsAgainst === 0,
@@ -80,11 +97,12 @@ export const createTeamStats = action(teamStatsInput, async ({ eventId, values }
   const { membership } = await requireCoach();
   const event = await findTeamMatch(eventId, membership.teamId);
   assertOpen(event.startDate);
+  assertEditable(event.startDate);
   if (event.teamStat) throw new AppError("Les statistiques de ce match existent déjà");
 
   // The score's home / away is the event's too (one source for the carpool and the stats).
-  await prisma.$transaction([
-    prisma.teamStat.create({
+  await writeTeamStats(event.id, values.isHome, (tx) =>
+    tx.teamStat.create({
       data: {
         ...toTeamStatData(values),
         opponent: event.opponent ?? "",
@@ -92,8 +110,7 @@ export const createTeamStats = action(teamStatsInput, async ({ eventId, values }
         eventId: event.id,
       },
     }),
-    prisma.event.update({ where: { id: event.id }, data: { isHome: values.isHome } }),
-  ]);
+  );
   return { message: `Statistiques du match « ${event.title} » ajoutées` };
 });
 
@@ -104,10 +121,10 @@ export const updateTeamStats = action(teamStatsInput, async ({ eventId, values }
   assertEditable(event.startDate);
   await assertPlayerTotals(event.id, values.goalsFor, { goals: 0, assists: 0 });
 
-  await prisma.$transaction([
-    prisma.teamStat.update({ where: { id: event.teamStat.id }, data: toTeamStatData(values) }),
-    prisma.event.update({ where: { id: event.id }, data: { isHome: values.isHome } }),
-  ]);
+  const teamStatId = event.teamStat.id;
+  await writeTeamStats(event.id, values.isHome, (tx) =>
+    tx.teamStat.update({ where: { id: teamStatId }, data: toTeamStatData(values) }),
+  );
   return { message: `Statistiques du match « ${event.title} » modifiées` };
 });
 
@@ -116,6 +133,7 @@ export const deleteTeamStats = action(id, async (eventId) => {
   const { membership } = await requireCoach();
   const event = await findTeamMatch(eventId, membership.teamId);
   if (!event.teamStat) throw notFound("Aucune statistique pour ce match");
+  assertEditable(event.startDate);
 
   await prisma.$transaction([
     prisma.playerStat.deleteMany({ where: { eventId: event.id } }),
@@ -132,6 +150,7 @@ export const createPlayerStats = action(
     const { membership } = await requireCoach();
     const event = await findTeamMatch(eventId, membership.teamId);
     assertOpen(event.startDate);
+    assertEditable(event.startDate);
     if (!event.teamStat) throw new AppError("Saisis d'abord le score du match");
 
     const [player, callUp, existing] = await Promise.all([
@@ -182,6 +201,8 @@ export const updatePlayerStats = action(
 export const deletePlayerStats = action(id, async (statId) => {
   const { membership } = await requireCoach();
   const stat = await findTeamPlayerStat(statId, membership.teamId);
+  const event = await findTeamMatch(stat.eventId, membership.teamId);
+  assertEditable(event.startDate);
   await prisma.playerStat.delete({ where: { id: stat.id } });
   return { message: `Statistiques de ${stat.user.name} supprimées` };
 });

@@ -6,6 +6,7 @@ import { action } from "@/lib/actions/action";
 import { requireCoach, requireMember } from "@/lib/auth/session";
 import { AppError, notFound } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
+import { enforceRateLimit, rateLimiter } from "@/lib/rate-limit";
 import { TEAM_TIME_ZONE } from "@/features/events/recurrence";
 import { notifyUsers } from "@/features/notifications/server/notify-user";
 import { replyCallUpSchema, sendCallUpsSchema } from "./schemas";
@@ -81,8 +82,12 @@ export const cancelCallUp = action(z.string().min(1), async (callUpId) => {
   return { message: "Convocation annulée" };
 });
 
+/** Each changed answer notifies the coaches: 20 answers per 10 minutes per user is plenty. */
+const replyLimiter = rateLimiter("call-up-replies", { max: 20, windowMs: 10 * 60_000 });
+
 export const replyToCallUp = action(replyCallUpSchema, async ({ callUpId, status }) => {
   const { user, membership } = await requireMember();
+  enforceRateLimit([[replyLimiter, user.id]], "Trop de réponses d'affilée. Réessaie dans quelques minutes.");
 
   // The call-up must belong to the caller and to an event of one of their sections (not only the
   // active one: "Mes convocations" lists them all)
@@ -99,6 +104,7 @@ export const replyToCallUp = action(replyCallUpSchema, async ({ callUpId, status
   // The answer can be given, or changed, until the deadline (3h before the match).
   const timeError = replyCallUpError(callUp.event.startDate);
   if (timeError) throw new AppError(timeError);
+  // Same answer again: nothing changes, the coaches are not notified.
   if (callUp.status === status) return { message: "Réponse enregistrée" };
 
   // Conditional update: two concurrent answers can't both apply on the same previous state.

@@ -4,8 +4,8 @@ import { queryKeys } from "@/lib/query/keys";
 import { useActionMutation } from "@/lib/query/use-action-mutation";
 import { createEvent, deleteEvent, moveEvent, updateEvent } from "../actions";
 
-// Events also feed the home page (next events), so both are refreshed.
-const invalidate = [queryKeys.events.all, queryKeys.home];
+// Events also feed the home page (next events) and the navigation badges (call-ups to answer).
+const invalidate = [queryKeys.events.all, queryKeys.home, queryKeys.me.badges];
 
 export const useCreateEvent = (onSuccess?: (created: { eventId: string; type: string; title: string }) => void) =>
   useActionMutation(createEvent, { invalidate, onSuccess: (data) => onSuccess?.(data) });

@@ -1,11 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import { startOfDay } from "date-fns";
 import { prisma } from "@/prisma";
 import { action } from "@/lib/actions/action";
 import { requireMember, requireUser } from "@/lib/auth/session";
 import { AppError, forbidden, notFound } from "@/lib/errors";
+import { zonedDayBounds } from "@/features/call-ups/server/rules";
 import { injurySchema } from "./schemas";
 
 /** Players can only manage their own injuries. */
@@ -19,8 +19,9 @@ export const reportInjury = action(injurySchema, async (values) => {
   const { user, membership } = await requireMember();
   if (membership.role !== "PLAYER") throw forbidden("Seuls les joueurs peuvent déclarer une blessure");
 
+  // "Today" is the team's day (Paris), not the server's (a container runs in UTC).
   const activeInjury = await prisma.injury.findFirst({
-    where: { userId: user.id, endDate: { gt: startOfDay(new Date()) } },
+    where: { userId: user.id, endDate: { gt: zonedDayBounds(new Date()).start } },
     select: { id: true },
   });
   if (activeInjury) throw new AppError("Tu as déjà une blessure en cours");

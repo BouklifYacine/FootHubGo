@@ -13,35 +13,58 @@ export const sectionEventsWhere = (scope: { clubId: string; teamId: string }): P
   OR: [{ teamId: scope.teamId }, { teamId: null }],
 });
 
+/** Bounds of the agenda: the next upcoming events and the most recent past ones. */
+export const LIST_UPCOMING_LIMIT = 200;
+export const LIST_PAST_LIMIT = 60;
+
+const listSelect = {
+  id: true,
+  title: true,
+  description: true,
+  location: true,
+  type: true,
+  startDate: true,
+  opponent: true,
+  isHome: true,
+  seriesId: true,
+  teamId: true,
+  teamStat: { select: { id: true, result: true, goalsFor: true, goalsAgainst: true } },
+} satisfies Prisma.EventSelect;
+
 /**
  * Events of the active section and of the whole club (used by the agenda list and calendar),
  * oldest first, with "who is coming" from the caller's point of view (participationOf), the score,
  * whether the event is locked by team stats and whether the caller can edit it.
+ * Bounded: the next LIST_UPCOMING_LIMIT events and the LIST_PAST_LIMIT most recent past ones.
  */
-export async function listEvents(membership: Membership, userId: string, { from, to, type }: EventFilters = {}) {
+export async function listEvents(
+  membership: Membership,
+  userId: string,
+  { from, to, type }: EventFilters = {},
+  now = new Date(),
+) {
   const where: Prisma.EventWhereInput = {
     ...sectionEventsWhere(membership),
     type,
     startDate: from || to ? { gte: from, lt: to } : undefined,
   };
 
-  const events = await prisma.event.findMany({
-    where,
-    orderBy: { startDate: "asc" },
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      location: true,
-      type: true,
-      startDate: true,
-      opponent: true,
-      isHome: true,
-      seriesId: true,
-      teamId: true,
-      teamStat: { select: { id: true, result: true, goalsFor: true, goalsAgainst: true } },
-    },
-  });
+  const [upcoming, past] = await Promise.all([
+    prisma.event.findMany({
+      where: { AND: [where, { startDate: { gte: now } }] },
+      orderBy: { startDate: "asc" },
+      take: LIST_UPCOMING_LIMIT,
+      select: listSelect,
+    }),
+    prisma.event.findMany({
+      where: { AND: [where, { startDate: { lt: now } }] },
+      orderBy: { startDate: "desc" },
+      take: LIST_PAST_LIMIT,
+      select: listSelect,
+    }),
+  ]);
+  // Still oldest first overall: the past events are read newest first, then put back in order.
+  const events = [...past.toReversed(), ...upcoming];
 
   const participation = await participationOf(events, membership, userId);
   return events.map(({ teamStat, ...event }) => ({
@@ -108,17 +131,4 @@ export async function getEvent(eventId: string, membership: Membership, userId: 
       position: user.memberships[0]?.position ?? null,
     })),
   };
-}
-
-/** The caller's attendances in a section (most recent first). */
-export async function listMyAttendances(userId: string, teamId: string) {
-  return prisma.attendance.findMany({
-    where: { userId, event: { teamId } },
-    orderBy: { event: { startDate: "desc" } },
-    select: {
-      status: true,
-      createdAt: true,
-      event: { select: { id: true, title: true, type: true, location: true, startDate: true } },
-    },
-  });
 }

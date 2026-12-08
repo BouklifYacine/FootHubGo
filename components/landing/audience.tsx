@@ -1,20 +1,20 @@
-import { ClipboardList, Smartphone, Users } from "lucide-react";
+import { ClipboardList, Shield, Users } from "lucide-react";
 
 const highlights = [
   {
     Icon: ClipboardList,
     title: "Pour le coach",
-    text: "Planifiez entraînements et matchs, convoquez en un clic et voyez qui sera là sans relancer tout le monde.",
+    text: "Tu planifies matchs et entraînements, tu convoques en un geste et tu vois qui est dispo sans relancer tout le monde. Après le match : score, stats et temps de jeu.",
   },
   {
     Icon: Users,
     title: "Pour les joueurs",
-    text: "Répondez aux convocations, indiquez vos présences, suivez vos statistiques et discutez avec l'équipe.",
+    text: "Tu réponds « Je suis dispo » ou « Pas dispo », tu reçois les rappels sur ton téléphone, tu votes pour l'homme du match, tu trouves une place en covoiturage et tu suis tes stats.",
   },
   {
-    Icon: Smartphone,
-    title: "Sans installation",
-    text: "Tout se passe dans le navigateur, sur téléphone comme sur ordinateur. Un code d'invitation suffit pour rejoindre le club.",
+    Icon: Shield,
+    title: "Pour le club",
+    text: "Un club, plusieurs sections (Seniors, Vétérans, Loisir…), chacune avec ses coachs, son agenda et son salon de discussion. Les joueurs rejoignent leur section avec un lien d'invitation.",
   },
 ];
 

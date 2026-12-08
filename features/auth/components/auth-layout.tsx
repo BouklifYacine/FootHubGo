@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { GalleryVerticalEnd } from "lucide-react";
+import { BrandMark } from "@/components/app/brand-mark";
 
-/** Centered page frame of the sign-in / sign-up / forgot-password pages. */
+/** Centered page frame of the sign-in / sign-up / forgot-password / invite pages. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Link href="/" className="flex items-center gap-2 self-center font-medium">
-          <div className="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-md">
-            <GalleryVerticalEnd className="size-4" />
-          </div>
+          <BrandMark size={28} />
           FootHubGo
         </Link>
         {children}
@@ -23,13 +21,13 @@ export function TermsNotice({ action }: { action: string }) {
   return (
     <p className="text-muted-foreground text-center text-xs text-balance">
       En cliquant sur « {action} », tu acceptes nos{" "}
-      <a href="#" className="underline underline-offset-4 hover:text-primary">
+      <Link href="/legal/cgu" className="underline underline-offset-4 hover:text-primary">
         Conditions d&apos;utilisation
-      </a>{" "}
+      </Link>{" "}
       et notre{" "}
-      <a href="#" className="underline underline-offset-4 hover:text-primary">
+      <Link href="/legal/confidentialite" className="underline underline-offset-4 hover:text-primary">
         Politique de confidentialité
-      </a>
+      </Link>
       .
     </p>
   );

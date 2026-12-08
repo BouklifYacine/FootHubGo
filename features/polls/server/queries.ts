@@ -27,7 +27,8 @@ export async function listPolls(teamId: string, userId: string) {
 
   return polls.map(({ responses, options, creator, ...poll }) => ({
     ...poll,
-    creatorName: creator.name,
+    // The creator may have deleted their account (creatorId set to null): the poll stays.
+    creatorName: creator?.name ?? "Ancien membre",
     isClosed: isPollClosed(poll),
     voterCount: new Set(responses.map((r) => r.userId)).size,
     myChoices: responses.filter((r) => r.userId === userId).map((r) => r.choice),

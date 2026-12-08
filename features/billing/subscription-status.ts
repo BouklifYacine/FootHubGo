@@ -9,7 +9,31 @@ export function planOfStatus(status: Stripe.Subscription.Status): "pro" | "free"
   return status === "active" || status === "trialing" || status === "past_due" ? "pro" : "free";
 }
 
-type CancelFields = { cancel_at: number | null; cancel_at_period_end: boolean };
+/**
+ * A subscription that a new Checkout would duplicate: paying (or being retried) or waiting for its
+ * first payment (`incomplete`, for about 23 hours).
+ */
+export function blocksNewCheckout(status: Stripe.Subscription.Status) {
+  return planOfStatus(status) === "pro" || status === "incomplete";
+}
+
+/** Nothing left to cancel: Stripe will never charge it again. */
+export function isFinalStatus(status: Stripe.Subscription.Status) {
+  return status === "canceled" || status === "incomplete_expired";
+}
+
+/**
+ * The end of one subscription is the end of Pro only when the customer has no other one that keeps
+ * Pro (two checkouts finished for the same customer, or a resubscription before the old one ended).
+ */
+export function otherSubscriptionKeepsPro(
+  subscriptions: { id: string; status: Stripe.Subscription.Status }[],
+  endedId: string,
+) {
+  return subscriptions.some((subscription) => subscription.id !== endedId && planOfStatus(subscription.status) === "pro");
+}
+
+type CancelFields ={ cancel_at: number | null; cancel_at_period_end: boolean };
 
 /**
  * The cancellation was scheduled by THIS update (`previous` = Stripe's `previous_attributes`: the old

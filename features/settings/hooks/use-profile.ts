@@ -8,7 +8,7 @@ import type { getProfile } from "../server/queries";
 
 export type Profile = Serialized<Awaited<ReturnType<typeof getProfile>>>;
 
-/** Current user's profile (email, name, plan, image, subscription, auth providers). */
+/** Current user's profile (email, name, image, auth providers). */
 export function useProfile(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.me.profile,

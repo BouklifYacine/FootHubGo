@@ -7,6 +7,7 @@ import { action } from "@/lib/actions/action";
 import { requireMember, type Membership } from "@/lib/auth/session";
 import { AppError, forbidden, notFound } from "@/lib/errors";
 import { canManageSection } from "@/features/clubs/rules";
+import { reopenExpiredCallUps } from "@/features/call-ups/server/jobs";
 import { notifyUsers } from "@/features/notifications/server/notify-user";
 import { formatDateTime } from "@/lib/format";
 import { TEAM_TIME_ZONE, weeklyOccurrences } from "./recurrence";
@@ -163,6 +164,7 @@ export const updateEvent = action(updateEventSchema, async ({ eventId, ...input 
       throw new AppError("Des covoiturages sont proposés pour ce match : les conducteurs doivent d'abord les annuler", 409);
     }
     await tx.event.update({ where: { id: event.id }, data: columns });
+    await reopenExpiredCallUps(tx, event.id, input.startDate);
   });
   await notifyCarpoolOfMove(event, input.startDate);
   return { message: "Événement modifié" };
@@ -173,7 +175,11 @@ export const moveEvent = action(moveEventSchema, async ({ eventId, startDate }) 
   const { membership } = await requireMember();
   const event = await findEditableEvent(eventId, membership);
   await assertNoEventAt(event, startDate, event.id);
-  await prisma.event.update({ where: { id: event.id }, data: { startDate, ...rescheduleColumns(event, startDate) } });
+  const columns = { startDate, ...rescheduleColumns(event, startDate) };
+  await prisma.$transaction(async (tx) => {
+    await tx.event.update({ where: { id: event.id }, data: columns });
+    await reopenExpiredCallUps(tx, event.id, startDate);
+  });
   await notifyCarpoolOfMove(event, startDate);
   return { message: "Événement déplacé" };
 });

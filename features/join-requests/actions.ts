@@ -9,7 +9,7 @@ import { AppError, forbidden, notFound } from "@/lib/errors";
 import { playerPositionLabels } from "@/lib/enum-labels";
 import { notifyUser, notifyUsers } from "@/features/notifications/server/notify-user";
 import { canManageSection, sectionDisplayName } from "@/features/clubs/rules";
-import { addToSection, sectionManagerIds } from "@/features/clubs/server/membership";
+import { addToSection, isUniqueViolation, sectionManagerIds } from "@/features/clubs/server/membership";
 import {
   reviewJoinRequestSchema,
   sendJoinRequestSchema,
@@ -52,18 +52,21 @@ export const sendJoinRequest = action(sendJoinRequestSchema, async ({ teamId, ..
     throw new AppError("Tu fais déjà partie de cette section.");
   }
 
-  const pending = await prisma.joinRequest.findMany({
-    where: { userId: user.id, status: "PENDING" },
-    select: { teamId: true },
-  });
-  if (pending.some((request) => request.teamId === teamId)) {
-    throw new AppError("Tu as déjà une demande en cours pour cette section.");
+  // One pending request per section: the partial unique index (userId, teamId) WHERE PENDING decides,
+  // even for concurrent sends (audit F10). The cap is counted under a per-user lock for the same reason.
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`join-request:${user.id}`}))`;
+      const pending = await tx.joinRequest.count({ where: { userId: user.id, status: "PENDING", teamId: { not: teamId } } });
+      if (pending >= MAX_PENDING_REQUESTS) {
+        throw new AppError(`Tu as atteint la limite de ${MAX_PENDING_REQUESTS} demandes en attente.`);
+      }
+      await tx.joinRequest.create({ data: { ...input, teamId, userId: user.id } });
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new AppError("Tu as déjà une demande en cours pour cette section.", 409);
+    throw error;
   }
-  if (pending.length >= MAX_PENDING_REQUESTS) {
-    throw new AppError(`Tu as atteint la limite de ${MAX_PENDING_REQUESTS} demandes en attente.`);
-  }
-
-  await prisma.joinRequest.create({ data: { ...input, teamId, userId: user.id } });
 
   // Reviewed by the section's coaches and the club OWNER / ADMIN.
   const name = sectionDisplayName(section.club.name, section.name);
@@ -131,7 +134,12 @@ export const reviewJoinRequest = action(reviewJoinRequestSchema, async ({ reques
         conflictMessage: "Ce joueur appartient déjà à un autre club ou à cette section.",
       });
     } catch (error) {
-      await prisma.joinRequest.update({ where: { id: request.id }, data: { status: "PENDING" } });
+      // Back to pending, unless the user sent a new request for the section meanwhile (unique index).
+      await prisma.joinRequest
+        .update({ where: { id: request.id }, data: { status: "PENDING" } })
+        .catch((revertError: unknown) => {
+          if (!isUniqueViolation(revertError)) throw revertError;
+        });
       throw error;
     }
   }

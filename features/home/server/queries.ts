@@ -5,6 +5,7 @@ import { CALL_UP_RULES } from "@/features/call-ups/server/rules";
 import { sectionEventsWhere } from "@/features/events/server/queries";
 import { participationOf } from "@/features/events/server/participation";
 import { STATS_OPEN_AFTER_HOURS } from "@/features/stats/compute";
+import { seasonStartDateFilter } from "@/features/stats/season";
 import { MOTM_MIN_NOMINEES, motmOpenRange, motmWindow } from "@/features/motm/rules";
 import { seatsLeft } from "@/features/carpool/rules";
 
@@ -21,7 +22,9 @@ export async function getHomeData(userId: string) {
   const { team, role, club } = membership;
   const isCoach = role === "COACH";
   const canManage = canManageSection(membership, team.id);
-  const teamEvent = { event: { teamId: team.id } };
+  // Key stats and leaderboards cover the current season (from 1 July); the recent results don't.
+  const season = seasonStartDateFilter();
+  const teamEvent = { event: { teamId: team.id, startDate: season } };
 
   const [members, recentResults, resultCounts, playerTotals, topScorers, topAssists, nextSteps] =
     await Promise.all([
@@ -40,7 +43,11 @@ export async function getHomeData(userId: string) {
         orderBy: { startDate: "desc" },
         take: 5,
       }),
-      prisma.teamStat.groupBy({ by: ["result"], where: { teamId: team.id }, _count: { _all: true } }),
+      prisma.teamStat.groupBy({
+        by: ["result"],
+        where: { teamId: team.id, OR: [{ event: { startDate: season } }, { eventId: null, createdAt: season }] },
+        _count: { _all: true },
+      }),
       prisma.playerStat.aggregate({
         where: { userId, ...teamEvent },
         _count: { _all: true },
@@ -148,7 +155,8 @@ async function getNextSteps(membership: Membership, userId: string, canManage: b
       select: eventSelect,
     }),
     prisma.callUp.findMany({
-      where: { userId, status: "PENDING", event: { teamId, startDate: { gt: now } } },
+      // Still answerable (the jobs mark the others EXPIRED, see expireUnansweredCallUps).
+      where: { userId, status: "PENDING", event: { teamId, startDate: { gt: new Date(now.getTime() + CALL_UP_RULES.replyMinHours * HOUR) } } },
       orderBy: { event: { startDate: "asc" } },
       take: 5,
       select: { id: true, event: { select: eventSelect } },

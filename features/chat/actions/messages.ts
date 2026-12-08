@@ -39,13 +39,15 @@ export const sendMessage = action(sendMessageSchema, async ({ conversationId, co
     });
     await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: now } });
     await tx.conversationParticipant.update({ where: { id: participant.id }, data: { lastReadAt: now } });
+    // A private conversation someone hid ("deleted" for them) comes back with the new message.
+    await tx.conversationParticipant.updateMany({ where: { conversationId, hiddenAt: { not: null } }, data: { hiddenAt: null } });
     return created;
   });
 
   const dto = toMessageDto(message);
   await emitToConversation(conversationId, "chat:message", dto);
   // Participants without an open tab get a push (grouped per conversation); not awaited.
-  void pushChatMessage({ conversationId, senderId: user.id, senderName: message.sender.name, content });
+  void pushChatMessage({ conversationId, senderId: user.id, senderName: message.sender?.name ?? user.name, content });
   return { message: "Message envoyé", data: dto };
 });
 

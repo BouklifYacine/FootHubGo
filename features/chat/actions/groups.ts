@@ -30,22 +30,24 @@ export const addGroupMembers = action(addGroupMembersSchema, async ({ conversati
   const { user, membership } = await requireMember();
   await requireGroupAdmin(user.id, conversationId);
 
-  const existing = await prisma.conversationParticipant.findMany({
-    where: { conversationId },
-    select: { userId: true },
-  });
-  const existingIds = new Set(existing.map((p) => p.userId));
-  const newIds = [...new Set(userIds)].filter((id) => !existingIds.has(id));
-  if (newIds.length === 0) throw new AppError("Ces membres sont déjà dans le groupe");
-  if (existingIds.size + newIds.length > GROUP_MAX_MEMBERS) {
-    throw new AppError(`Un groupe ne peut pas dépasser ${GROUP_MAX_MEMBERS} membres`);
-  }
+  // Serialized per group: two concurrent additions can't both pass the size check.
+  const newIds = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`chat-group:${conversationId}`}))`;
+    const existing = await tx.conversationParticipant.findMany({ where: { conversationId }, select: { userId: true } });
+    const existingIds = new Set(existing.map((p) => p.userId));
+    const added = [...new Set(userIds)].filter((id) => !existingIds.has(id));
+    if (added.length === 0) throw new AppError("Ces membres sont déjà dans le groupe");
+    if (existingIds.size + added.length > GROUP_MAX_MEMBERS) {
+      throw new AppError(`Un groupe ne peut pas dépasser ${GROUP_MAX_MEMBERS} membres`);
+    }
 
-  await assertTeammates(membership.clubId, newIds);
-  await assertNotBlocked(user.id, newIds);
-  await prisma.conversationParticipant.createMany({
-    data: newIds.map((userId) => ({ userId, conversationId, role: "MEMBER" as const })),
-    skipDuplicates: true,
+    await assertTeammates(membership.clubId, added);
+    await assertNotBlocked(user.id, added);
+    await tx.conversationParticipant.createMany({
+      data: added.map((userId) => ({ userId, conversationId, role: "MEMBER" as const })),
+      skipDuplicates: true,
+    });
+    return added;
   });
 
   await notifyUpdated(conversationId);

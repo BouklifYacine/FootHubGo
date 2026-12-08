@@ -1,6 +1,7 @@
 import { prisma } from "@/prisma";
 import type { Membership } from "@/lib/auth/session";
-import { canManageSection, hasClubPermission } from "../rules";
+import { canManageSection } from "../rules";
+import { clubBillingCard } from "@/features/billing/server/club-billing";
 
 /**
  * The club management page (OWNER / ADMIN): club info, sections with their invite codes,
@@ -48,12 +49,13 @@ export async function getClubAdmin(membership: Membership) {
     }),
   ]);
 
-  const isOwner = membership.clubRole === "OWNER";
+  // Billing (optional Stripe demo, features/billing): only in `billing`, null while it is off.
+  const { plan, subscription, ...clubInfo } = club;
   return {
-    club: { ...club, subscription: isOwner ? club.subscription : null },
+    club: clubInfo,
+    billing: clubBillingCard({ clubRole: membership.clubRole, plan, subscription }),
     myRole: membership.clubRole,
     myUserId: membership.userId,
-    canManageBilling: hasClubPermission(membership.clubRole, "manageBilling"),
     sections: sections.map(({ _count, inviteCode, ...section }) => ({
       ...section,
       memberCount: _count.members,

@@ -1,6 +1,7 @@
 import type { Server } from "socket.io";
 import { prisma } from "@/prisma";
 import { loggableError } from "@/lib/errors";
+import { currentParticipantsWhere } from "@/features/chat/server/access";
 import {
   conversationRoom,
   userRoom,
@@ -61,8 +62,15 @@ export async function emitToConversation<E extends EventName>(
 ) {
   if (!getIO()) return;
   try {
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { teamId: true, clubId: true },
+    });
+    if (!conversation) return;
+    // Same rule as `requireParticipant`: a stale participant of a channel (left the section / club)
+    // receives nothing.
     const participants = await prisma.conversationParticipant.findMany({
-      where: { conversationId },
+      where: { conversationId, ...currentParticipantsWhere(conversation) },
       select: { userId: true },
     });
     emitToUsers(
@@ -88,6 +96,15 @@ export async function isUserConnected(userId: string) {
   if (!io) return false;
   const sockets = await io.in(userRoom(userId)).fetchSockets();
   return sockets.length > 0;
+}
+
+/** The users of `userIds` who have at least one connected tab (one lookup for all of them). */
+export async function connectedUserIds(userIds: string[]): Promise<Set<string>> {
+  const io = getIO();
+  if (!io || userIds.length === 0) return new Set();
+  const wanted = new Set(userIds);
+  const sockets = await io.in([...wanted].map(userRoom)).fetchSockets();
+  return new Set(sockets.map((socket) => socket.data.userId).filter((userId) => wanted.has(userId)));
 }
 
 /**

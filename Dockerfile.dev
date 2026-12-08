@@ -1,3 +1,4 @@
+# Development image (docker-compose.dev.yml): the source is bind-mounted, `bun run dev` hot-reloads.
 FROM node:24-alpine
 WORKDIR /app
 RUN apk add --no-cache libc6-compat libgcc libstdc++ openssl \

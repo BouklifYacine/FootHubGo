@@ -55,32 +55,40 @@ export async function ensureTeamConversation(teamId: string): Promise<string> {
   return syncParticipants(conversation, wanted);
 }
 
-/** Makes the participants of a channel match `wanted` (userId -> role). */
+/**
+ * Makes the participants of a channel match `wanted` (userId -> role). Serialized per conversation
+ * (advisory lock, audit F21): the current participants are re-read under the lock, so two concurrent
+ * syncs never apply diffs computed from the same stale list.
+ */
 async function syncParticipants(
-  conversation: { id: string; participants: { userId: string; role: ParticipantRole }[] },
+  conversation: { id: string },
   wanted: Map<string, ParticipantRole>,
 ) {
-  const current = new Map(conversation.participants.map((p) => [p.userId, p.role]));
+  const toRemove = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`chat-sync:${conversation.id}`}))`;
+    const participants = await tx.conversationParticipant.findMany({
+      where: { conversationId: conversation.id },
+      select: { userId: true, role: true },
+    });
+    const current = new Map(participants.map((p) => [p.userId, p.role]));
 
-  const toAdd = [...wanted].filter(([userId]) => !current.has(userId));
-  const toRemove = [...current.keys()].filter((userId) => !wanted.has(userId));
-  const toUpdate = [...wanted].filter(([userId, role]) => current.has(userId) && current.get(userId) !== role);
+    const toAdd = [...wanted].filter(([userId]) => !current.has(userId));
+    const removed = [...current.keys()].filter((userId) => !wanted.has(userId));
+    const toUpdate = [...wanted].filter(([userId, role]) => current.has(userId) && current.get(userId) !== role);
 
-  await prisma.$transaction([
-    prisma.conversationParticipant.createMany({
+    await tx.conversationParticipant.createMany({
       data: toAdd.map(([userId, role]) => ({ conversationId: conversation.id, userId, role })),
       skipDuplicates: true,
-    }),
-    prisma.conversationParticipant.deleteMany({
-      where: { conversationId: conversation.id, userId: { in: toRemove } },
-    }),
-    ...toUpdate.map(([userId, role]) =>
-      prisma.conversationParticipant.update({
+    });
+    await tx.conversationParticipant.deleteMany({ where: { conversationId: conversation.id, userId: { in: removed } } });
+    for (const [userId, role] of toUpdate) {
+      await tx.conversationParticipant.update({
         where: { userId_conversationId: { userId, conversationId: conversation.id } },
         data: { role },
-      }),
-    ),
-  ]);
+      });
+    }
+    return removed;
+  });
 
   notifyConversationRemoved(conversation.id, toRemove);
   emitToUsers([...wanted.keys()], "chat:conversation_updated", { conversationId: conversation.id });

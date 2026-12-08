@@ -22,16 +22,18 @@ export type RateLimiter = {
 type Window = { count: number; resetAt: number };
 
 const MAX_KEYS = 10_000;
-const SWEEP_TARGET = MAX_KEYS * 0.9;
 
 export function createRateLimiter({
   max,
   windowMs,
   now = Date.now,
+  maxKeys = MAX_KEYS,
 }: {
   max: number;
   windowMs: number;
   now?: () => number;
+  /** Keys tracked at once (memory bound). */
+  maxKeys?: number;
 }): RateLimiter {
   const windows = new Map<string, Window>();
 
@@ -43,17 +45,34 @@ export function createRateLimiter({
   };
 
   /**
-   * Runs only when the map is full. It frees 10% of the capacity at once (expired windows first,
-   * then the oldest keys: a Map iterates in insertion order), so a flood of distinct keys costs
-   * one full scan every ~1,000 new keys instead of one per request.
+   * Drops the expired windows. Every window lasts `windowMs` and a new one is always appended (a Map
+   * iterates in insertion order), so the map is sorted by `resetAt`: stop at the first live one.
    */
   const sweep = (time: number) => {
-    if (windows.size < MAX_KEYS) return;
-    for (const [key, window] of windows) if (window.resetAt <= time) windows.delete(key);
-    for (const key of windows.keys()) {
-      if (windows.size <= SWEEP_TARGET) break;
+    for (const [key, window] of windows) {
+      if (window.resetAt > time) break;
       windows.delete(key);
     }
+  };
+
+  /**
+   * When `maxKeys` live keys are tracked, the LEAST used one (the oldest among equals) makes room.
+   * Never the oldest key: a flood of distinct keys would then reset the counter of a brute-forced
+   * account. Never refusing new keys either: a flood of random emails would lock every other user
+   * out of sign-in. A flood of keys hit once only ever evicts keys hit once; resetting a key hit
+   * n times costs the attacker `maxKeys` × n hits.
+   */
+  const evictLeastUsed = () => {
+    let victim: string | null = null;
+    let lowest = Infinity;
+    for (const [key, window] of windows) {
+      if (window.count < lowest) {
+        victim = key;
+        lowest = window.count;
+        if (lowest <= 1) break;
+      }
+    }
+    if (victim !== null) windows.delete(victim);
   };
 
   /** `used` hits are allowed while `used <= allowed`. */
@@ -69,6 +88,7 @@ export function createRateLimiter({
       let window = current(key, time);
       if (!window) {
         sweep(time);
+        if (windows.size >= maxKeys) evictLeastUsed();
         window = { count: 0, resetAt: time + windowMs };
         windows.set(key, window);
       }

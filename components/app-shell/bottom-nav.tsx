@@ -52,7 +52,7 @@ function Tab({ item, active, count }: { item: NavItem; active: boolean; count: n
         <Icon className="size-5" strokeWidth={active ? 2.4 : 2} aria-hidden />
         {count > 0 && item.badge && (
           <span
-            aria-label={badgeLabel(item.badge, count)}
+            aria-hidden
             className="absolute -top-1 right-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white ring-2 ring-background"
           >
             {badgeText(count)}
@@ -60,6 +60,8 @@ function Tab({ item, active, count }: { item: NavItem; active: boolean; count: n
         )}
       </span>
       {item.title}
+      {/* aria-label is ignored on a span: the count is read from this text, after the tab name. */}
+      {count > 0 && item.badge && <span className="sr-only">, {badgeLabel(item.badge, count)}</span>}
     </Link>
   );
 }

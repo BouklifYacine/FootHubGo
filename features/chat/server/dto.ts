@@ -7,14 +7,18 @@ export const messageInclude = {
 
 type MessageWithSender = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 
+/** Name shown on the messages of a deleted account (`senderId` set to null by the cascade). */
+export const FORMER_MEMBER_NAME = "Ancien membre";
+
 export function toMessageDto(message: MessageWithSender): MessageDto {
   return {
     id: message.id,
     conversationId: message.conversationId,
     content: message.deletedForAll ? "" : message.content,
-    senderId: message.senderId,
-    senderName: message.sender.name,
-    senderImage: message.sender.image,
+    // "" never matches a user id: the message shows as someone else's.
+    senderId: message.senderId ?? "",
+    senderName: message.sender?.name ?? FORMER_MEMBER_NAME,
+    senderImage: message.sender?.image ?? null,
     createdAt: message.createdAt.toISOString(),
     read: message.read,
     deletedForAll: message.deletedForAll,

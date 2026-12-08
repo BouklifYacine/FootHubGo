@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CreditCard, LayoutDashboard, LogIn, LogOut, Menu, Settings, Table } from "lucide-react";
+import { LayoutDashboard, LogIn, LogOut, Menu, Settings, Table } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,21 +15,22 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOutAndRedirect, useSession } from "@/lib/auth-client";
 import { useProfile } from "@/features/settings/hooks/use-profile";
+import { BrandMark } from "@/components/app/brand-mark";
 
 const links = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
-  { href: "/#tarifs", label: "Tarifs" },
   { href: "/#faq", label: "FAQ" },
 ];
 
-/** Public site header (landing, settings, 404). */
+/** Public site header (landing, legal pages, 404). */
 export function SiteHeader() {
   const { data: session } = useSession();
 
   return (
     <header className="top-0 z-50 px-4 pt-4">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 md:px-6 md:py-4">
-        <Link href="/" className="tracking-tighter lg:text-2xl">
+        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tighter lg:text-2xl">
+          <BrandMark size={28} />
           FootHubGo
         </Link>
 
@@ -81,13 +82,6 @@ function UserMenu({ name }: { name: string }) {
             <LayoutDashboard /> Mon club
           </Link>
         </DropdownMenuItem>
-        {profile?.plan === "pro" && profile.managesBilling && process.env.NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL_URL && (
-          <DropdownMenuItem asChild>
-            <a href={process.env.NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL_URL}>
-              <CreditCard /> Abonnement
-            </a>
-          </DropdownMenuItem>
-        )}
         {profile?.role === "ADMIN" && (
           <DropdownMenuItem asChild>
             <Link href="/dashboard">

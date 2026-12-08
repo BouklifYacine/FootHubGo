@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { callUpAnswerState, cancelCallUpError, isInjuredOn, replyCallUpError, sendCallUpError } from "./rules";
+import { callUpAnswerState, cancelCallUpError, isInjuredOn, replyCallUpError, sendCallUpError, zonedDayBounds } from "./rules";
 
 const now = new Date("2026-10-10T12:00:00Z");
 const inHours = (hours: number) => new Date(now.getTime() + hours * 3600 * 1000);
@@ -45,5 +45,28 @@ describe("isInjuredOn", () => {
 
   test("does not cover a later match", () => {
     expect(isInjuredOn([injury], new Date("2026-10-20T18:00:00Z"))).toBe(false);
+  });
+
+  // An injury ending on 14 October (Paris): 14 Oct 00:00 Paris = 13 Oct 22:00 UTC.
+  const endsOn14 = { startDate: new Date("2026-10-01T00:00:00Z"), endDate: new Date("2026-10-13T22:00:00Z") };
+
+  test("a match at 00:30 in Paris is on the Paris day, not the UTC one", () => {
+    // 15 Oct 00:30 Paris = 14 Oct 22:30 UTC: the day is the 15th, after the injury.
+    expect(isInjuredOn([endsOn14], new Date("2026-10-14T22:30:00Z"))).toBe(false);
+    // 14 Oct 23:30 Paris = 14 Oct 21:30 UTC: still the last day of the injury.
+    expect(isInjuredOn([endsOn14], new Date("2026-10-14T21:30:00Z"))).toBe(true);
+  });
+});
+
+describe("zonedDayBounds", () => {
+  test("the Paris day of an instant, whatever the server's zone", () => {
+    const { start, end } = zonedDayBounds(new Date("2026-10-14T22:30:00Z"));
+    expect(start.toISOString()).toBe("2026-10-14T22:00:00.000Z");
+    expect(end.toISOString()).toBe("2026-10-15T21:59:59.999Z");
+  });
+
+  test("the day of the switch to winter time lasts 25 hours", () => {
+    const { start, end } = zonedDayBounds(new Date("2026-10-25T12:00:00Z"));
+    expect(end.getTime() + 1 - start.getTime()).toBe(25 * 3600_000);
   });
 });

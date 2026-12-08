@@ -114,6 +114,7 @@ export function summarizePlayerStats(matches: PlayerMatch[]) {
 /** The player's season (`motmAwards`: times elected man of the match, added by the query). */
 export type PlayerStatsSummary = ReturnType<typeof summarizePlayerStats> & { motmAwards: number };
 
+/** League table row (the league table query is gone; kept while features/stats/types.ts re-exports it). */
 export type Standing = {
   team: { id: string; name: string; logoUrl: string | null };
   played: number;
@@ -127,22 +128,3 @@ export type Standing = {
   /** Most recent first. */
   recentForm: MatchResult[];
 };
-
-export function buildStanding(
-  team: Standing["team"],
-  totals: { wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number },
-  recentForm: MatchResult[],
-): Standing {
-  return {
-    team,
-    ...totals,
-    played: totals.wins + totals.draws + totals.losses,
-    points: totals.wins * 3 + totals.draws,
-    goalDifference: totals.goalsFor - totals.goalsAgainst,
-    recentForm,
-  };
-}
-
-/** Points first, then goal difference. */
-export const compareStandings = (a: Standing, b: Standing) =>
-  b.points - a.points || b.goalDifference - a.goalDifference;

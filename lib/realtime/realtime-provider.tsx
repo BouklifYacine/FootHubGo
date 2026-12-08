@@ -38,8 +38,8 @@ function createSocket(): RealtimeSocket {
 
 /**
  * ONE socket per tab, shared by every realtime hook (notifications, chat).
- * Mounted once in the root layout; it only connects when a user is signed in
- * (the server authenticates the socket with the session cookie, never with this id).
+ * Mounted once by the signed-in layout (`app/app/layout.tsx`); it only connects when a user is signed
+ * in (the server authenticates the socket with the session cookie, never with this id).
  */
 export function RealtimeProvider({ userId, children }: { userId?: string | null; children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -125,8 +125,9 @@ export function RealtimeProvider({ userId, children }: { userId?: string | null;
   );
 }
 
+/** Outside the signed-in area (no provider): no socket, realtime hooks simply do nothing. */
+const OFFLINE: RealtimeContextValue = { socket: null, connected: false, joinConversation: () => () => {} };
+
 export function useRealtime() {
-  const context = useContext(RealtimeContext);
-  if (!context) throw new Error("useRealtime must be used inside <RealtimeProvider>");
-  return context;
+  return useContext(RealtimeContext) ?? OFFLINE;
 }

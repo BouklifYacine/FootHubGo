@@ -4,7 +4,7 @@ import { useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useFieldContext } from "@/lib/form/fields";
+import { useFieldA11y, useFieldContext } from "@/lib/form/fields";
 
 /** Password input with a show / hide toggle. */
 export function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
@@ -39,26 +39,21 @@ export function PasswordField({
   autoComplete?: "current-password" | "new-password";
 }) {
   const field = useFieldContext<string>();
-  const { errors, isTouched } = field.state.meta;
-  const visibleErrors = isTouched || field.form.state.submissionAttempts > 0 ? errors : [];
-  const messages = visibleErrors.map((error) => ({
-    message: typeof error === "string" ? error : (error as { message?: string })?.message,
-  }));
+  const a11y = useFieldA11y();
 
   return (
-    <Field data-invalid={messages.length > 0}>
-      <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+    <Field data-invalid={a11y.invalid}>
+      <FieldLabel htmlFor={a11y.id}>{label}</FieldLabel>
       <PasswordInput
-        id={field.name}
+        {...a11y.controlProps}
         name={field.name}
         placeholder={placeholder}
         autoComplete={autoComplete}
         value={field.state.value ?? ""}
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={messages.length > 0}
       />
-      <FieldError errors={messages} />
+      <FieldError id={a11y.errorId} errors={a11y.errors} />
     </Field>
   );
 }

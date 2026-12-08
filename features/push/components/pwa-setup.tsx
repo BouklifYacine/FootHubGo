@@ -6,7 +6,8 @@ import { listenForInstallPrompt, PUSH_SYNCED_KEY, registerServiceWorker, subscri
 import { usePushConfig } from "../hooks/use-push";
 
 /**
- * Mounted once by the app shell (signed-in pages only): registers the service worker, keeps the
+ * Mounted once by the app shell (signed-in pages only): registers the service worker (production
+ * builds only, see below), keeps the
  * install prompt for the "Installer" button, and once per visit hands this device's push
  * subscription back to the server (it may have expired, or another account used this browser).
  * Never asks for a permission. Renders nothing.
@@ -16,7 +17,9 @@ export function PwaSetup() {
   const publicKey = config?.publicKey ?? null;
 
   useEffect(() => {
-    void registerServiceWorker();
+    // Development: no service worker at page load (it would serve stale assets across rebuilds).
+    // Turning push on from the settings still registers it, so push can be tested locally.
+    if (process.env.NODE_ENV === "production") void registerServiceWorker();
     return listenForInstallPrompt();
   }, []);
 

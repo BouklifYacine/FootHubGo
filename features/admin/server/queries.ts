@@ -1,54 +1,28 @@
 import { prisma } from "@/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+import { billingEnabled } from "@/features/billing/server/config";
 import { ADMIN_PAGE_SIZE, adminUsersFiltersSchema } from "../schemas";
 
-const PRICES = { MONTH: 5, YEAR: 50 } as const;
-
 /**
- * User counts and subscription revenue (active subscriptions only). Subscriptions belong to clubs;
- * legacy per-user subscriptions (users without a club) are counted too.
+ * User and club counts. FootHubGo is free: no revenue. While the optional Stripe demo is on
+ * (`billingEnabled()`), the number of running demo subscriptions (test mode) is shown too.
  */
 export async function getAdminStats() {
-  const [totalUsers, totalClubs, proClubs, proUsers, subscriptions] = await Promise.all([
+  const demo = billingEnabled();
+  const [totalUsers, totalClubs, demoSubscriptions] = await Promise.all([
     prisma.user.count(),
     prisma.club.count(),
-    prisma.club.count({ where: { plan: "pro" } }),
-    prisma.user.count({ where: { plan: "pro" } }),
-    prisma.subscription.groupBy({
-      by: ["period"],
-      _count: { _all: true },
-      where: { endDate: { gte: new Date() } },
-    }),
+    demo ? prisma.subscription.count({ where: { plan: "pro", endDate: { gte: new Date() } } }) : null,
   ]);
 
-  const count = (period: "MONTH" | "YEAR") =>
-    subscriptions.find((group) => group.period === period)?._count._all ?? 0;
-  const monthly = count("MONTH");
-  const yearly = count("YEAR");
-  const revenue = monthly * PRICES.MONTH + yearly * PRICES.YEAR;
-  const mrr = monthly * PRICES.MONTH + (yearly * PRICES.YEAR) / 12;
-
-  return {
-    totalUsers,
-    totalClubs,
-    proClubs,
-    /** Legacy subscribers without a club. */
-    proUsers,
-    monthly,
-    yearly,
-    revenue,
-    mrr: Math.round(mrr * 100) / 100,
-    revenuePerUser: totalUsers ? Math.round((revenue / totalUsers) * 100) / 100 : 0,
-  };
+  return { totalUsers, totalClubs, demoSubscriptions };
 }
 
 export async function getAdminUsers(query: Record<string, unknown>) {
-  const { page, search, plan, period, role } = adminUsersFiltersSchema.parse(query);
+  const { page, search, role } = adminUsersFiltersSchema.parse(query);
   const where: Prisma.UserWhereInput = {
     ...(search && { name: { contains: search, mode: "insensitive" } }),
-    ...(plan && { plan }),
     ...(role && { role }),
-    ...(period && { subscription: { period } }),
   };
 
   const [total, users] = await Promise.all([
@@ -64,9 +38,7 @@ export async function getAdminUsers(query: Record<string, unknown>) {
         email: true,
         role: true,
         image: true,
-        plan: true,
         createdAt: true,
-        subscription: { select: { period: true, startDate: true, endDate: true } },
       },
     }),
   ]);

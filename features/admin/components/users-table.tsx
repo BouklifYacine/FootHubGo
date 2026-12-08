@@ -2,11 +2,10 @@
 
 import { formatNumericDate } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { subscriptionPeriodLabels, toOptions, userRoleLabels } from "@/lib/enum-labels";
+import { toOptions, userRoleLabels } from "@/lib/enum-labels";
 import type { UserRole } from "@/generated/prisma/browser";
 import { useChangeUserRole, type AdminUser } from "../hooks/use-admin";
 
@@ -41,7 +40,6 @@ export function UsersTable({
             <TableHead>Utilisateur</TableHead>
             <TableHead>Email</TableHead>
             <TableHead>Créé le</TableHead>
-            <TableHead>Abonnement</TableHead>
             <TableHead>Rôle</TableHead>
           </TableRow>
         </TableHeader>
@@ -65,12 +63,6 @@ export function UsersTable({
               </TableCell>
               <TableCell>{user.email}</TableCell>
               <TableCell>{formatNumericDate(user.createdAt)}</TableCell>
-              <TableCell>
-                <Badge variant={user.plan === "pro" ? "default" : "outline"}>
-                  {user.plan === "pro" ? "Pro" : "Gratuit"}
-                  {user.subscription && ` · ${subscriptionPeriodLabels[user.subscription.period]}`}
-                </Badge>
-              </TableCell>
               <TableCell>
                 <Select
                   value={user.role}

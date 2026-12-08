@@ -1,4 +1,6 @@
-import { differenceInMinutes, endOfDay, startOfDay } from "date-fns";
+import { differenceInMinutes } from "date-fns";
+import { Temporal } from "temporal-polyfill";
+import { TEAM_TIME_ZONE } from "@/features/events/recurrence";
 
 /**
  * Time rules of call-ups, as pure functions (easy to test, no DB).
@@ -48,14 +50,26 @@ export function callUpAnswerState(status: "PENDING" | "CONFIRMED" | "DECLINED" |
   return { canReply: status !== "EXPIRED" && replyCallUpError(eventStart, now) === null, deadline };
 }
 
-/** True if one of the injuries covers the day of the event. */
-export function isInjuredOn(injuries: { startDate: Date; endDate: Date }[], eventStart: Date) {
-  const dayStart = startOfDay(eventStart);
-  const dayEnd = endOfDay(eventStart);
-  return injuries.some((injury) => injury.startDate <= dayEnd && injury.endDate >= dayStart);
+/**
+ * The calendar day of `date` in the team's time zone, as instants: [start, end] with `end` the last
+ * millisecond of the day. Never the server's zone (a container runs in UTC: a match at 00:30 in
+ * Paris is still "yesterday" in UTC).
+ */
+export function zonedDayBounds(date: Date, timeZone = TEAM_TIME_ZONE) {
+  const day = Temporal.Instant.fromEpochMilliseconds(date.getTime()).toZonedDateTimeISO(timeZone).toPlainDate();
+  const start = day.toZonedDateTime({ timeZone }).epochMilliseconds;
+  const next = day.add({ days: 1 }).toZonedDateTime({ timeZone }).epochMilliseconds;
+  return { start: new Date(start), end: new Date(next - 1) };
+}
+
+/** True if one of the injuries covers the day of the event (in the team's time zone). */
+export function isInjuredOn(injuries: { startDate: Date; endDate: Date }[], eventStart: Date, timeZone = TEAM_TIME_ZONE) {
+  const { start, end } = zonedDayBounds(eventStart, timeZone);
+  return injuries.some((injury) => injury.startDate <= end && injury.endDate >= start);
 }
 
 /** Prisma filter matching the injuries that cover the day of the event (same rule as `isInjuredOn`). */
-export function injuriesOnDay(eventStart: Date) {
-  return { startDate: { lte: endOfDay(eventStart) }, endDate: { gte: startOfDay(eventStart) } };
+export function injuriesOnDay(eventStart: Date, timeZone = TEAM_TIME_ZONE) {
+  const { start, end } = zonedDayBounds(eventStart, timeZone);
+  return { startDate: { lte: end }, endDate: { gte: start } };
 }

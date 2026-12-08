@@ -1,6 +1,26 @@
 import type { NextConfig } from "next";
 import { securityHeaders, serviceWorkerHeaders } from "./lib/security-headers";
 
+type RemotePattern = Exclude<NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number], URL>;
+
+/**
+ * Exact host of the avatar bucket, built like `publicObjectUrl` in lib/s3.ts
+ * (virtual-hosted style: `<bucket>.<endpoint host>`). Read when the config loads: at build and again when
+ * server.ts starts, so a Docker image built without env still allows the bucket configured at runtime.
+ * No bucket (build without env, local dev without S3): no pattern, only the OAuth avatar hosts.
+ */
+function bucketPattern(): RemotePattern[] {
+  const bucket = process.env.S3_BUCKET_NAME?.trim();
+  if (!bucket) return [];
+  try {
+    const endpoint = new URL(process.env.AWS_ENDPOINT_URL_S3 || "https://fly.storage.tigris.dev");
+    const protocol = endpoint.protocol === "http:" ? "http" : "https";
+    return [{ protocol, hostname: `${bucket}.${endpoint.hostname}`, ...(endpoint.port ? { port: endpoint.port } : {}) }];
+  } catch {
+    return [];
+  }
+}
+
 // Pas de output: "standalone" : l'app tourne via le serveur custom (server.ts + Socket.IO).
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -48,14 +68,13 @@ const nextConfig: NextConfig = {
       ].map(([source, destination]) => ({ source, destination, permanent: false })),
     ];
   },
-  // Only the hosts of real avatars: the image optimizer must not proxy arbitrary sites.
+  // Only the hosts of real avatars (OAuth providers + our bucket): the image optimizer must not proxy
+  // arbitrary sites, nor other buckets of a shared storage domain.
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
-      { protocol: "https", hostname: "*.fly.storage.tigris.dev" },
-      { protocol: "https", hostname: "*.t3.storage.dev" },
-      { protocol: "https", hostname: "boilerplategogo.s3.auto.amazonaws.com" },
+      ...bucketPattern(),
     ],
   },
 };

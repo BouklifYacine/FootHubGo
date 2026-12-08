@@ -48,11 +48,14 @@ export async function getEventCallUps(eventId: string, teamId: string, isCoach: 
   };
 }
 
-/** The caller's call-ups: upcoming first (soonest first), then past ones (latest first). */
-export async function listMyCallUps(userId: string) {
+/**
+ * The caller's call-ups in their CURRENT sections (`sectionIds`, from the membership): upcoming first
+ * (soonest first), then past ones (latest first). Call-ups of a section they left are not listed.
+ */
+export async function listMyCallUps(userId: string, sectionIds: string[]) {
   const now = new Date();
   const callUps = await prisma.callUp.findMany({
-    where: { userId },
+    where: { userId, event: { teamId: { in: sectionIds } } },
     orderBy: { event: { startDate: "asc" } },
     select: {
       id: true,

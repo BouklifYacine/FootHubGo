@@ -8,6 +8,7 @@ import { prisma } from "./prisma";
 import { hashPassword, verifyPassword } from "./lib/argon2";
 import { CLIENT_IP_HEADER, clientIpFrom } from "./lib/client-ip";
 import { rateLimiter } from "./lib/rate-limit";
+import { nameSchema } from "./features/auth/schemas";
 import { disconnectUserSockets } from "./server/realtime/emitter";
 import { sendEmail } from "./emails/send-email";
 import { WelcomeEmail } from "./emails/account-emails";
@@ -70,7 +71,20 @@ export const auth = betterAuth({
   advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
   // Unused by the app and weaker than its own actions (no password check, no notification, any
   // avatar URL): profile, email and password changes only go through features/settings/actions.ts.
-  disabledPaths: ["/update-user", "/change-password", "/change-email"],
+  // The email OTP plugin only serves the password reset (request-password-reset + reset-password):
+  // its other routes (passwordless sign-in, email verification...) would skip the sign-in lockout.
+  disabledPaths: [
+    "/update-user",
+    "/change-password",
+    "/change-email",
+    "/sign-in/email-otp",
+    "/email-otp/send-verification-otp",
+    "/email-otp/check-verification-otp",
+    "/email-otp/verify-email",
+    "/forget-password/email-otp",
+    "/email-otp/request-email-change",
+    "/email-otp/change-email",
+  ],
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-in/email") return;
@@ -109,11 +123,19 @@ export const auth = betterAuth({
         // `name` is unique in the database: reject a taken name on sign-up,
         // and make it unique for social sign-ins (where the user did not choose it).
         before: async (user, ctx) => {
+          if (ctx?.path === "/sign-up/email") {
+            // The endpoint is public: the sign-up form's rules apply to direct calls too, and the
+            // avatar only ever comes from an upload (any URL here would load in teammates' browsers).
+            const name = nameSchema.safeParse(user.name);
+            if (!name.success) {
+              throw APIError.from("BAD_REQUEST", { code: "INVALID_NAME", message: name.error.issues[0].message });
+            }
+            const taken = await prisma.user.findUnique({ where: { name: name.data }, select: { id: true } });
+            if (taken) throw APIError.from("BAD_REQUEST", { code: "NAME_TAKEN", message: "Ce pseudo est déjà utilisé" });
+            return { data: { ...user, name: name.data, image: null } };
+          }
           const taken = await prisma.user.findUnique({ where: { name: user.name }, select: { id: true } });
           if (!taken) return;
-          if (ctx?.path === "/sign-up/email") {
-            throw APIError.from("BAD_REQUEST", { code: "NAME_TAKEN", message: "Ce pseudo est déjà utilisé" });
-          }
           return { data: { ...user, name: `${user.name}-${crypto.randomUUID().slice(0, 6)}` } };
         },
         after: async (user) => {

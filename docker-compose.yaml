@@ -1,8 +1,9 @@
-
+# Production: PostgreSQL + the app image (see README.md, "Deployment").
+# Values come from .env.production.local (template: env.exemple).
 
 services:
   db:
-    container_name: devgo-prod-db
+    container_name: foothubgo-db
     image: postgres:18-alpine
     restart: always
     env_file:
@@ -10,35 +11,37 @@ services:
     environment:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-devgo}
+      - POSTGRES_DB=${POSTGRES_DB:-foothubgo}
     volumes:
       # PostgreSQL 18 image: the volume is mounted on the parent folder (data lives in /var/lib/postgresql/18)
       - pg18_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-devgo}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-foothubgo}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   app:
-    container_name: devgo-prod
+    container_name: foothubgo-app
     build:
       context: .
       dockerfile: dockerfile
+    # Or the released image: ghcr.io/bouklifyacine/foothubgo:<version>
     image: foothubgo-prod:latest
     restart: always
     depends_on:
       db:
         condition: service_healthy
     # Published on the host loopback only: put a reverse proxy (Caddy, Nginx, Traefik) in front for
-    # HTTPS and set TRUSTED_IP_HEADER to the header it writes (see README.Docker.md).
+    # HTTPS and set TRUSTED_IP_HEADER to the header it writes (see README.md, "Deployment").
     ports:
       - "127.0.0.1:3000:3000"
     env_file:
       - .env.production.local
-    # Utilisation de la base de données Neon en production
-    # environment:
-    #   - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-devgo}
+    # The app needs DATABASE_URL in .env.production.local. With the db service above:
+    #   DATABASE_URL=postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@db:5432/<POSTGRES_DB>
+    # The image has a HEALTHCHECK on /api/health (app + database). Graceful shutdown takes up to 10 s.
+    stop_grace_period: 15s
 
 volumes:
   pg18_data:

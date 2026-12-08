@@ -1,17 +1,12 @@
 "use client";
 
 import { useConfirm } from "@/components/app/confirm-dialog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowLeft, MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import {
-  useDeleteConversation,
-  useLeaveGroup,
-  useMarkConversationRead,
-  usePinConversation,
-  useSetUserBlocked,
-} from "../hooks/use-conversations";
+import { useDeleteConversation, useLeaveGroup, usePinConversation, useSetUserBlocked } from "../hooks/use-conversations";
+import { useOpenConversation } from "../hooks/use-open-conversation";
 import { useTyping } from "../hooks/use-typing";
 import type { ConversationDto } from "../types";
 import { ChatAvatar } from "./chat-avatar";
@@ -24,7 +19,9 @@ type Props = { conversation: ConversationDto; myId: string | undefined; onClose:
 /** Header + messages + composer of the open conversation. Key it by conversation id. */
 export function ConversationView({ conversation: c, myId, onClose }: Props) {
   const { typingNames, notifyTyping } = useTyping(c.id);
-  const { mutate: markRead } = useMarkConversationRead();
+  // Opening the conversation marks it read; messages received while it is open never count as
+  // unread, one receipt is sent per burst (not one server action per message).
+  useOpenConversation(c.id, c.unreadCount);
   const pin = usePinConversation();
   const block = useSetUserBlocked();
   const leave = useLeaveGroup();
@@ -33,11 +30,6 @@ export function ConversationView({ conversation: c, myId, onClose }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const other = c.type === "PRIVATE" ? c.participants.find((p) => p.id !== myId) : undefined;
   const canDelete = c.type === "PRIVATE" || (c.type === "GROUP" && c.myRole === "ADMIN");
-
-  // Opening the conversation, and every message received while it is open, marks it read.
-  useEffect(() => {
-    if (c.unreadCount > 0) markRead(c.id);
-  }, [c.id, c.unreadCount, markRead]);
 
   const disabledReason = c.blocked?.byMe
     ? "Tu as bloqué cet utilisateur."

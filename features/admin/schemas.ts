@@ -6,8 +6,6 @@ export const ADMIN_PAGE_SIZE = 10;
 export const adminUsersFiltersSchema = z.object({
   page: z.coerce.number().int().min(0).catch(0),
   search: z.string().trim().max(50).optional(),
-  plan: z.enum(["free", "pro"]).optional(),
-  period: z.enum(["MONTH", "YEAR"]).optional(),
   role: z.enum(["ADMIN", "USER"]).optional(),
 });
 

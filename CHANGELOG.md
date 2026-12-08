@@ -26,8 +26,16 @@ Le workflow `Release` crée alors le tag `vX.Y.Z`, la release GitHub avec ces no
 - Le verrouillage après 10 mots de passe faux vaut pour un compte depuis une adresse IP : quelqu'un qui connaît
   seulement l'email ne peut plus bloquer son propriétaire. Un second seuil (100 par heure, toutes adresses
   confondues) protège toujours contre les essais distribués.
-- Les journaux d'erreurs du chat, des tâches planifiées et du temps réel ne contiennent plus de données
-  personnelles.
+- Les journaux d'erreurs du chat, des tâches planifiées, du temps réel et des emails ne contiennent plus de
+  données personnelles.
+- Changement d'email : des essais envoyés en même temps ne donnent plus plus de 3 tentatives pour deviner le
+  code reçu par la nouvelle adresse (chaque essai est compté avant d'être vérifié), et 10 essais au plus toutes
+  les 10 minutes.
+- Inscription : le pseudo suit les mêmes règles que le formulaire même quand le service est appelé directement,
+  et une adresse d'image fournie à l'inscription est ignorée (la photo de profil vient uniquement d'un envoi).
+- La connexion sans mot de passe par code email, que l'application n'utilise pas, est désactivée : elle
+  échappait au verrouillage après trop d'essais. Le code de réinitialisation du mot de passe fonctionne
+  comme avant.
 
 ### Ajouté
 

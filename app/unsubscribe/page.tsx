@@ -7,7 +7,7 @@ import { unsubscribeWithToken } from "@/features/notifications/server/preference
 import { readUnsubscribeToken } from "@/features/notifications/unsubscribe";
 import { appSecret } from "@/lib/signed-token";
 
-export const metadata: Metadata = { title: "Désabonnement - FootHubGo", robots: { index: false } };
+export const metadata: Metadata = { title: "Désabonnement", robots: { index: false } };
 
 /** The confirmation button: a POST, so mail scanners and link previews that open the link change nothing. */
 async function confirmUnsubscribe(formData: FormData) {

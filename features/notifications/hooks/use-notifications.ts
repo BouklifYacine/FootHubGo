@@ -33,9 +33,11 @@ export function useNotifications() {
       description: notification.message,
       action: url ? { label: "Voir", onClick: () => router.push(url) } : undefined,
     });
-    // What the notification is about changed: call-ups, requests, badges.
+    // What the notification is about changed: call-ups, requests, badges, the agenda and the event
+    // pages (call-ups, man of the match and carpool are nested under `events.all`).
     void queryClient.invalidateQueries({ queryKey: queryKeys.me.badges });
     void queryClient.invalidateQueries({ queryKey: queryKeys.home });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     // Not loaded yet (or a fetch is in flight): refetch so the notification can't be lost.
     const key = queryKeys.notifications.all;
     if (!queryClient.getQueryData(key) || queryClient.isFetching({ queryKey: key })) {

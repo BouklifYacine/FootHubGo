@@ -7,6 +7,9 @@ import { registerChatHandlers } from "./handlers/chat";
 import { updatePresence } from "./handlers/presence";
 import { loggableError } from "@/lib/errors";
 
+/** Open sockets per user (tabs and devices); further connections are refused. */
+const MAX_SOCKETS_PER_USER = 10;
+
 /** Creates the Socket.IO server on top of the HTTP server and registers every handler. */
 export function attachRealtime(httpServer: HttpServer): RealtimeServer {
   const allowedOrigin = new URL(process.env.NEXT_PUBLIC_URL || "http://localhost:3000").origin;
@@ -31,6 +34,9 @@ export function attachRealtime(httpServer: HttpServer): RealtimeServer {
         headers: new Headers({ cookie: socket.handshake.headers.cookie ?? "" }),
       });
       if (!session?.user) return next(new Error(UNAUTHORIZED_ERROR));
+      // Each socket costs memory and a presence query: a user gets MAX_SOCKETS_PER_USER tabs / devices.
+      const open = await io.in(userRoom(session.user.id)).fetchSockets();
+      if (open.length >= MAX_SOCKETS_PER_USER) return next(new Error("too_many_connections"));
 
       socket.data.userId = session.user.id;
       socket.data.userName = session.user.name;

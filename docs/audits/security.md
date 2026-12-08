@@ -17,7 +17,7 @@ Fixed = done in this branch. Partial = the main risk is fixed, the rest is liste
 |---|---|---|
 | H1 | Fixed | 12-character codes (31-symbol alphabet, Web Crypto, no modulo bias), unique index; migration replaces the old 6-digit codes (shared codes stop working, the coach shares the new one). `joinTeamWithCode`: 5 attempts per user and 20 per IP per 10 min. Expiry and usage cap not added (the coach can regenerate or delete the code). |
 | H2 | Fixed | `disabledPaths: ["/update-user", "/change-password", "/change-email"]`. Avatars: only `avatars/<sessionUserId>/<file>` on the exact bucket host is deleted (`ownedAvatarKey`, tested); account deletion lists and deletes the user's own prefix. |
-| H3 | Fixed | `server.ts` resolves the client IP once (TCP peer, or `TRUSTED_IP_HEADER` set by the proxy) into `x-foothubgo-client-ip`, overwriting any client value; better-auth uses only that header. Per-account lockout (10 sign-ins without success in 15 min). Compose publishes `127.0.0.1:3000`; proxy setup in `README.Docker.md`. Rate-limit storage stays in memory: one instance only (documented). |
+| H3 | Fixed | `server.ts` resolves the client IP once (TCP peer, or `TRUSTED_IP_HEADER` set by the proxy) into `x-foothubgo-client-ip`, overwriting any client value; better-auth uses only that header. Per-account lockout (10 sign-ins without success in 15 min). Compose publishes `127.0.0.1:3000`; proxy setup in `README.md` ("Deployment"; `README.Docker.md` was merged into it). Rate-limit storage stays in memory: one instance only (documented). |
 | H4 | Fixed | `overrides`: engine.io 6.6.11, engine.io-client 6.6.7, socket.io-parser 4.2.7, ws 8.22.0. `maxHttpBufferSize: 16 kB`, `connectTimeout: 10 s`. `bun audit` now lists only braces and deepmerge-ts (dev/build tools, see L16). Adding `bun audit` to CI: deferred (it would fail on those two). |
 | M1 | Fixed | `getMyTeam`: injury type, dates and description only for the coach; players get `isInjured`. |
 | M2 | Fixed | Current-password checks: 5 attempts per user per 15 min, counted before the argon2 check; the 5th failure revokes every session and socket. `updateName` returns before the check when the name is unchanged. |
@@ -30,7 +30,7 @@ Fixed = done in this branch. Partial = the main risk is fixed, the rest is liste
 | L4 | Partial | Type detected from magic bytes (`lib/image-type.ts`), extension and Content-Type from the detected type, `ContentDisposition: inline`, cache headers, 10 uploads per hour. Re-encoding with `sharp` (EXIF/GPS strip, resize): deferred (new native dependency). |
 | L5 | Fixed | A former member is removed from the team's GROUP conversations (admin handed over to the longest-standing member) and can no longer send in a PRIVATE conversation without a shared current team (history stays readable). |
 | L6 | Fixed (lot 2) | Clubs have one OWNER (partial unique index) and ADMINs. Club deletion, club roles and ownership transfer: OWNER only; club info, sections, coach appointments, member removal: OWNER / ADMIN, and an ADMIN only acts on plain members (`features/clubs/rules.ts`, tested). A coach only manages their section (events, call-ups, positions, removing its players). |
-| L7 | Fixed | Leaderboard excludes PRIVATE teams, except the viewer's own. |
+| L7 | Fixed | Leaderboard excludes PRIVATE teams, except the viewer's own. Later the unused `GET /api/stats/teams` route was removed (2026-10, `fix/security-hardening`). |
 | L8 | Accepted | Players keep seeing that a teammate is injured on match day (same rule as M1: status yes, details no). |
 | L9 | Fixed | Admin deletion refuses to leave a team without a coach (`leavesTeamWithoutCoach`, tested), deletes avatars, closes sockets, clears the name/photo in others' notifications. |
 | L10 | Partial | "Delete for everyone" erases `content`; account deletion clears `fromUserName` / `fromUserImage`. Deleting the Stripe customer: deferred (billing flow to be reworked for club subscriptions). |
@@ -41,7 +41,7 @@ Fixed = done in this branch. Partial = the main risk is fixed, the rest is liste
 | L15 | Deferred | Per-participant deletion of private conversations: UX change, planned with the chat refactor. |
 | L16 | Partial | `defu` 6.1.7 and `mysql2` 3.24.5 through `overrides`. `braces` (no patched release) and `deepmerge-ts` (major upgrade inside Prisma) are dev/build only. |
 | L17 | Partial | Shared `lib/rate-limit.ts`; budgets on join requests (10/h), polls (20/h), conversations (20/h), avatars (10/h). The chat limit is still count-then-insert (DB-based, a parallel burst can exceed it slightly). |
-| L18 | Fixed | `remotePatterns` reduced to the OAuth avatar hosts and the bucket hosts. |
+| L18 | Fixed | `remotePatterns` reduced to the OAuth avatar hosts and the bucket hosts; since 2026-10 the bucket host is the exact `<S3_BUCKET_NAME>.<endpoint host>` read from the env (no `*.` wildcard). |
 
 Rate limits are in memory (`lib/rate-limit.ts`): correct for the single-process deployment, reset on restart, not shared between instances.
 

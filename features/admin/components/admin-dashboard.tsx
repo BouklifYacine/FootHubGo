@@ -2,7 +2,7 @@
 
 import { useConfirm } from "@/components/app/confirm-dialog";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CreditCard, Landmark, Shield, UserPlus, UserRound, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, CreditCard, Shield, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,12 +14,7 @@ import { UsersTable } from "./users-table";
 
 type Toggle = { label: string; filter: Partial<AdminUsersFilters> };
 
-const toggles: Toggle[] = [
-  { label: "Abonnés", filter: { plan: "pro" } },
-  { label: "Admin", filter: { role: "ADMIN" } },
-  { label: "Abo mensuel", filter: { period: "MONTH" } },
-  { label: "Abo annuel", filter: { period: "YEAR" } },
-];
+const toggles: Toggle[] = [{ label: "Admin", filter: { role: "ADMIN" } }];
 
 function StatCard({ icon: Icon, title, value }: { icon: LucideIcon; title: string; value: string | number }) {
   return (
@@ -44,10 +39,9 @@ function StatsRow() {
     <div className="flex flex-col gap-4 md:flex-row">
       <StatCard icon={Users} title="Utilisateurs" value={stats.totalUsers} />
       <StatCard icon={Shield} title="Clubs" value={stats.totalClubs} />
-      <StatCard icon={UserPlus} title="Abonnements" value={stats.proClubs + stats.proUsers} />
-      <StatCard icon={Landmark} title="Revenus" value={`${stats.revenue}€`} />
-      <StatCard icon={CreditCard} title="MRR" value={`${stats.mrr}€`} />
-      <StatCard icon={UserRound} title="Revenus / utilisateur" value={`${stats.revenuePerUser}€`} />
+      {stats.demoSubscriptions !== null && (
+        <StatCard icon={CreditCard} title="Abonnements de démo (Stripe test)" value={stats.demoSubscriptions} />
+      )}
     </div>
   );
 }

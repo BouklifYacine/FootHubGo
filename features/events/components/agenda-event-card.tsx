@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Car, ChevronRight, MapPin, Repeat, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatTime } from "@/lib/format";
+import { formatDateLong, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AttendanceAnswer, CallUpAnswer } from "@/features/call-ups/components/call-up-answer";
 import { EVENT_TYPES } from "../event-types";
@@ -35,6 +35,8 @@ export function AgendaEventCard({ event, isPast }: { event: EventListItem; isPas
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="truncate font-semibold">{heading}</p>
           <p className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+            {/* The day tile is aria-hidden: screen readers get the full date here. */}
+            <span className="sr-only">{formatDateLong(event.startDate)} à </span>
             <span className="shrink-0">{formatTime(event.startDate)}</span>
             {event.location && (
               <>

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { action } from "@/lib/actions/action";
 import { enforceRateLimit, rateLimiter } from "@/lib/rate-limit";
 import { requireMember, requireUser } from "@/lib/auth/session";
@@ -27,37 +28,54 @@ export const createConversation = action(createConversationSchema, async (input)
   await assertTeammates(membership.clubId, otherIds);
   await assertNotBlocked(user.id, otherIds);
 
-  if (input.type === "PRIVATE") {
-    const existing = await prisma.conversation.findFirst({
-      where: {
-        type: "PRIVATE",
-        AND: [
-          { participants: { some: { userId: user.id } } },
-          { participants: { some: { userId: input.userId } } },
-        ],
+  const isGroup = input.type === "GROUP";
+  const create = (db: Pick<Prisma.TransactionClient, "conversation">) =>
+    db.conversation.create({
+      data: {
+        type: input.type,
+        name: isGroup ? input.name : null,
+        creatorId: isGroup ? user.id : null,
+        participants: {
+          create: [
+            { userId: user.id, role: isGroup ? "ADMIN" : "MEMBER" },
+            ...otherIds.map((userId) => ({ userId, role: "MEMBER" as const })),
+          ],
+        },
       },
       include: conversationInclude(user.id),
     });
-    if (existing) {
-      return { message: "Conversation ouverte", data: toConversationDto(existing, user.id) };
+
+  if (input.type === "PRIVATE") {
+    const result = await prisma.$transaction(async (tx) => {
+      // One private conversation per pair: two concurrent "open" of the same pair are serialized.
+      const pair = [user.id, input.userId].sort().join(":");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`chat-private:${pair}`}))`;
+      const existing = await tx.conversation.findFirst({
+        where: {
+          type: "PRIVATE",
+          AND: [
+            { participants: { some: { userId: user.id } } },
+            { participants: { some: { userId: input.userId } } },
+          ],
+        },
+        include: conversationInclude(user.id),
+      });
+      if (!existing) return { created: true, conversation: await create(tx) };
+      // Reopened: back in the caller's list if they had hidden it.
+      await tx.conversationParticipant.updateMany({
+        where: { conversationId: existing.id, userId: user.id, hiddenAt: { not: null } },
+        data: { hiddenAt: null },
+      });
+      return { created: false, conversation: existing };
+    });
+    if (!result.created) {
+      return { message: "Conversation ouverte", data: toConversationDto(result.conversation, user.id) };
     }
+    emitToUsers(otherIds, "chat:conversation_updated", { conversationId: result.conversation.id });
+    return { message: "Conversation créée", data: toConversationDto(result.conversation, user.id) };
   }
 
-  const isGroup = input.type === "GROUP";
-  const conversation = await prisma.conversation.create({
-    data: {
-      type: input.type,
-      name: isGroup ? input.name : null,
-      creatorId: isGroup ? user.id : null,
-      participants: {
-        create: [
-          { userId: user.id, role: isGroup ? "ADMIN" : "MEMBER" },
-          ...otherIds.map((userId) => ({ userId, role: "MEMBER" as const })),
-        ],
-      },
-    },
-    include: conversationInclude(user.id),
-  });
+  const conversation = await create(prisma);
 
   emitToUsers(otherIds, "chat:conversation_updated", { conversationId: conversation.id });
   return {
@@ -78,13 +96,22 @@ export const pinConversation = action(pinConversationSchema, async ({ conversati
   return { message: pinned ? "Conversation épinglée" : "Conversation désépinglée" };
 });
 
-/** Private conversations: any participant. Groups: the admin. Team channels: never. */
+/**
+ * Private conversations: hidden for the caller only (the other participant keeps the history); it
+ * comes back with the next message. Groups: deleted for everyone, by the admin. Channels: never.
+ */
 export const deleteConversation = action(conversationIdSchema, async (conversationId) => {
   const user = await requireUser();
   const participant = await requireParticipant(user.id, conversationId);
   const { type } = participant.conversation;
 
   if (type === "TEAM" || type === "CLUB") throw forbidden("Les salons du club et des sections ne peuvent pas être supprimés");
+  if (type === "PRIVATE") {
+    await prisma.conversationParticipant.update({ where: { id: participant.id }, data: { hiddenAt: new Date(), isPinned: false } });
+    emitToUsers([user.id], "chat:conversation_removed", { conversationId });
+    leaveConversationRoom([user.id], conversationId);
+    return { message: "Conversation supprimée" };
+  }
   if (type === "GROUP" && participant.role !== "ADMIN") {
     throw forbidden("Seul l'administrateur peut supprimer le groupe");
   }

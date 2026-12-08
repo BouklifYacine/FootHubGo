@@ -1,6 +1,6 @@
 import { prisma } from "@/prisma";
 import { findMembership } from "@/lib/auth/session";
-import { requireParticipant } from "./access";
+import { requireParticipant, visibleConversationWhere } from "./access";
 import {
   conversationInclude,
   messageInclude,
@@ -20,8 +20,10 @@ export async function getConversations(userId: string) {
     for (const section of membership.sections) await ensureTeamChannelMembership(userId, section.teamId);
   }
 
+  // Same access rule as `requireParticipant` (channels: current members only); private conversations
+  // the user "deleted" stay hidden until a new message.
   const conversations = await prisma.conversation.findMany({
-    where: { participants: { some: { userId } } },
+    where: { participants: { some: { userId, hiddenAt: null } }, ...visibleConversationWhere(userId) },
     include: conversationInclude(userId),
     orderBy: { updatedAt: "desc" },
   });

@@ -34,7 +34,13 @@ const env = {
   DIRECT_URL: url,
   TEST_DATABASE_URL: url,
   DISABLE_JOBS: "1",
+  BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || "db-tests-secret",
   RESEND_API_KEY: "",
+  // Bun loads the developer's .env: never reach their real S3 bucket from a test.
+  AWS_ACCESS_KEY_ID: "",
+  AWS_SECRET_ACCESS_KEY: "",
+  AWS_ENDPOINT_URL_S3: "",
+  S3_BUCKET_NAME: "",
   VAPID_PUBLIC_KEY: "",
   VAPID_PRIVATE_KEY: "",
   VAPID_SUBJECT: "",

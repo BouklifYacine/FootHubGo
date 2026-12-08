@@ -4,11 +4,16 @@ import { useConfirm } from "@/components/app/confirm-dialog";
 import { ErrorState } from "@/components/app/error-state";
 import { LoadingState } from "@/components/app/loading-state";
 import { formatNumericDate } from "@/lib/format";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   Crown,
   CreditCard,
+  HeartHandshake,
   KeyRound,
+  Loader2,
   MoreVertical,
   Pencil,
   Plus,
@@ -40,7 +45,7 @@ import {
 } from "@/lib/enum-labels";
 import { queryKeys } from "@/lib/query/keys";
 import { useActionMutation } from "@/lib/query/use-action-mutation";
-import { startClubCheckout } from "@/features/billing/actions";
+import { openBillingPortal, startClubCheckout } from "@/features/billing/actions";
 import { InitialsAvatar } from "@/features/team/components/initials-avatar";
 import { InviteCodeDialog } from "@/features/team/components/invite-code-dialog";
 import { formatInviteCode } from "@/features/team/invite-code";
@@ -66,7 +71,7 @@ import { SectionFormDialog } from "./section-form-dialog";
 
 const invalidate = [queryKeys.club.all, queryKeys.me.team, queryKeys.home, queryKeys.chat.all];
 
-/** Club management (OWNER / ADMIN): club info, subscription, sections, members and their roles. */
+/** Club management (OWNER / ADMIN): club info, sections, members and their roles (+ the optional Stripe demo card). */
 export function ClubAdminView() {
   const { data, isPending, error } = useClubAdmin();
 
@@ -78,7 +83,7 @@ export function ClubAdminView() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-8 pb-10">
       <ClubInfo data={data} />
-      <Billing data={data} />
+      {data.billing && <SupportProject billing={data.billing} />}
       <Sections data={data} />
       <Members data={data} />
     </div>
@@ -140,46 +145,94 @@ function ClubInfo({ data }: { data: ClubAdmin }) {
   );
 }
 
-function Billing({ data }: { data: ClubAdmin }) {
-  const checkout = useActionMutation(startClubCheckout, {
-    toast: "errors",
-    onSuccess: (result) => result && window.location.assign(result.url),
-  });
-  const { club } = data;
-  const portalUrl = process.env.NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL_URL;
+/* ---------- optional Stripe demo (billingEnabled(): off by default) ---------- */
+
+const CONFIRMATION_POLL_MS = 2_000;
+const CONFIRMATION_TIMEOUT_MS = 20_000;
+
+/**
+ * Back from Checkout (`?abonnement=ok`): the webhook activates the subscription a few seconds later.
+ * The club data is refetched every 2 s for up to 20 s until it shows the support as active.
+ */
+function usePaymentConfirmation(active: boolean) {
+  const returned = useSearchParams().get("abonnement") === "ok";
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [timedOut, setTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (!returned || active) return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - startedAt >= CONFIRMATION_TIMEOUT_MS) {
+        clearInterval(timer);
+        setTimedOut(true);
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.club.admin });
+    }, CONFIRMATION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [returned, active, queryClient]);
+
+  useEffect(() => {
+    if (!returned || !active) return;
+    toast.success("Paiement reçu : merci pour ton soutien !");
+    router.replace("/app/club", { scroll: false });
+  }, [returned, active, router]);
+
+  if (!returned || active) return null;
+  return timedOut ? "late" : "waiting";
+}
+
+/** "Soutenir le projet": a Stripe demo in test mode. It never unlocks anything: every feature is free. */
+function SupportProject({ billing }: { billing: NonNullable<ClubAdmin["billing"]> }) {
+  const redirect = { toast: "errors" as const, onSuccess: (result?: { url: string }) => result && window.location.assign(result.url) };
+  const checkout = useActionMutation(startClubCheckout, redirect);
+  const portal = useActionMutation(openBillingPortal, redirect);
+  const confirmation = usePaymentConfirmation(billing.active);
+  const pending = checkout.isPending || portal.isPending;
 
   return (
-    <Panel title="Abonnement du club">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <CreditCard className="size-4 text-muted-foreground" />
-        <Badge>{club.plan === "pro" ? "Premium" : "Gratuit"}</Badge>
-        {club.subscription && (
-          <span className="text-muted-foreground">
-            {subscriptionPeriodLabels[club.subscription.period]} · jusqu&apos;au{" "}
-            {formatNumericDate(club.subscription.endDate)}
-          </span>
-        )}
-      </div>
-      {!data.canManageBilling ? (
-        <p className="text-sm text-muted-foreground">L&apos;abonnement est géré par le propriétaire du club.</p>
-      ) : club.plan === "pro" ? (
-        portalUrl && (
-          <Button variant="outline" size="sm" asChild>
-            <a href={portalUrl}>Gérer l&apos;abonnement</a>
-          </Button>
-        )
+    <Panel title="Soutenir le projet">
+      <p className="text-sm text-muted-foreground">
+        FootHubGo est gratuit : toutes les fonctionnalités sont ouvertes à tous les clubs. Ce soutien est une démo de
+        paiement Stripe en mode test, aucune vraie carte n&apos;est débitée.
+      </p>
+      {confirmation === "waiting" && (
+        <p role="status" className="flex items-center gap-2 text-sm">
+          <Loader2 className="size-4 animate-spin" /> Paiement reçu, activation en cours…
+        </p>
+      )}
+      {confirmation === "late" && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Paiement reçu : l&apos;activation prend plus de temps que prévu, recharge la page dans un instant.
+        </p>
+      )}
+      {billing.active && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <HeartHandshake className="size-4 text-muted-foreground" />
+          Ton club soutient le projet, merci !
+          {billing.subscription && (
+            <span className="text-muted-foreground">
+              {subscriptionPeriodLabels[billing.subscription.period]} · jusqu&apos;au{" "}
+              {formatNumericDate(billing.subscription.endDate)}
+            </span>
+          )}
+        </p>
+      )}
+      {!billing.canManage ? (
+        <p className="text-sm text-muted-foreground">Le soutien est géré par le propriétaire du club.</p>
+      ) : billing.active ? (
+        <Button variant="outline" size="sm" disabled={pending} onClick={() => portal.mutate()}>
+          <CreditCard /> Gérer le soutien
+        </Button>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={checkout.isPending} onClick={() => checkout.mutate({ period: "MONTH" })}>
-            S&apos;abonner (mensuel)
+          <Button size="sm" disabled={pending} onClick={() => checkout.mutate({ period: "MONTH" })}>
+            Soutenir (mensuel)
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={checkout.isPending}
-            onClick={() => checkout.mutate({ period: "YEAR" })}
-          >
-            S&apos;abonner (annuel)
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => checkout.mutate({ period: "YEAR" })}>
+            Soutenir (annuel)
           </Button>
         </div>
       )}
@@ -392,7 +445,7 @@ function MemberRow({ member, data }: { member: ClubAdminMember; data: ClubAdmin 
                 onClick={async () => {
                   const ok = await confirm({
                     title: `Transférer le club à ${member.name} ?`,
-                    description: "Il devient propriétaire (et paie l'abonnement du club). Tu restes administrateur.",
+                    description: "Il devient propriétaire du club. Tu restes administrateur.",
                     confirmLabel: "Transférer",
                   });
                   if (ok) transfer.mutate(member.id);

@@ -1,75 +1,29 @@
 import { prisma } from "@/prisma";
 import { notFound } from "@/lib/errors";
-import type { MatchResult } from "@/generated/prisma/client";
 import { sectionDisplayName } from "@/features/clubs/rules";
-import {
-  buildStanding,
-  compareStandings,
-  getStatsWindow,
-  summarizePlayerStats,
-  summarizeTeamStats,
-} from "../compute";
+import { getStatsWindow, summarizePlayerStats, summarizeTeamStats } from "../compute";
 import { summarizePlayingTime } from "../playing-time";
+import { seasonStartDateFilter } from "../season";
 import { countMotmAwards, getSectionMotmAwards } from "@/features/motm/server/queries";
 
-/**
- * League table of the sections (aggregated by the database) + last 5 results. Sections of private
- * clubs are not listed, except the viewer's own section.
- */
-export async function getLeaderboard(viewerTeamId?: string | null) {
-  const [teams, results, goals] = await Promise.all([
-    prisma.team.findMany({
-      where: {
-        OR: [{ club: { visibility: { not: "PRIVATE" } } }, ...(viewerTeamId ? [{ id: viewerTeamId }] : [])],
-      },
-      select: {
-        id: true,
-        name: true,
-        club: { select: { name: true, logoUrl: true } },
-        teamStats: { select: { result: true }, orderBy: { createdAt: "desc" }, take: 5 },
-      },
-    }),
-    prisma.teamStat.groupBy({ by: ["teamId", "result"], _count: { _all: true } }),
-    prisma.teamStat.groupBy({ by: ["teamId"], _sum: { goalsFor: true, goalsAgainst: true } }),
-  ]);
-
-  const resultCounts = new Map<string, number>();
-  for (const row of results) resultCounts.set(`${row.teamId}:${row.result}`, row._count._all);
-  const goalSums = new Map(goals.map((row) => [row.teamId, row._sum]));
-  const countOf = (teamId: string, result: MatchResult) => resultCounts.get(`${teamId}:${result}`) ?? 0;
-
-  return teams
-    .map(({ teamStats, club, ...team }) =>
-      buildStanding(
-        { id: team.id, name: sectionDisplayName(club.name, team.name), logoUrl: club.logoUrl },
-        {
-          wins: countOf(team.id, "WIN"),
-          draws: countOf(team.id, "DRAW"),
-          losses: countOf(team.id, "LOSS"),
-          goalsFor: goalSums.get(team.id)?.goalsFor ?? 0,
-          goalsAgainst: goalSums.get(team.id)?.goalsAgainst ?? 0,
-        },
-        teamStats.map((stat) => stat.result),
-      ),
-    )
-    .sort(compareStandings);
-}
-
-export async function getTeamStatsSummary(teamId: string) {
+/** The section's results of the current season (a legacy score without event counts by its entry date). */
+export async function getTeamStatsSummary(teamId: string, now = new Date()) {
+  const season = seasonStartDateFilter(now);
   const matches = await prisma.teamStat.findMany({
-    where: { teamId },
+    where: { teamId, OR: [{ event: { startDate: season } }, { eventId: null, createdAt: season }] },
     select: { result: true, goalsFor: true, goalsAgainst: true, isHome: true },
   });
   return summarizeTeamStats(matches);
 }
 
-export async function getPlayerStatsSummary(userId: string) {
+/** The player's current season, every section included. */
+export async function getPlayerStatsSummary(userId: string, now = new Date()) {
   const [matches, motmAwards] = await Promise.all([
     prisma.playerStat.findMany({
-      where: { userId },
+      where: { userId, event: { startDate: seasonStartDateFilter(now) } },
       select: { goals: true, assists: true, rating: true, minutesPlayed: true, isStarter: true },
     }),
-    countMotmAwards(userId),
+    countMotmAwards(userId, now, { season: true }),
   ]);
   return { ...summarizePlayerStats(matches), motmAwards };
 }
@@ -78,17 +32,17 @@ export async function getPlayerStatsSummary(userId: string) {
  * Season playing time of the section's players (every player of the section, even without minutes)
  * and their man-of-the-match awards, most minutes first.
  */
-export async function getTeamPlayingTime(teamId: string) {
+export async function getTeamPlayingTime(teamId: string, now = new Date()) {
   const [players, rows, awards] = await Promise.all([
     prisma.teamMember.findMany({
       where: { teamId, role: "PLAYER" },
       select: { userId: true, position: true, user: { select: { name: true, image: true } } },
     }),
     prisma.playerStat.findMany({
-      where: { event: { teamId } },
+      where: { event: { teamId, startDate: seasonStartDateFilter(now) } },
       select: { userId: true, minutesPlayed: true, isStarter: true },
     }),
-    getSectionMotmAwards(teamId),
+    getSectionMotmAwards(teamId, now, { season: true }),
   ]);
   const totals = new Map(summarizePlayingTime(rows).map((row) => [row.userId, row]));
   return players

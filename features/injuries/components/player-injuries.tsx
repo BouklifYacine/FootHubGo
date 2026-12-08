@@ -80,6 +80,7 @@ export function PlayerInjuries({ userId }: { userId: string }) {
 function InjuryActionsMenu({ injury }: { injury: PlayerInjury }) {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const confirm = useConfirm();
+  // + `events.all`: the player can be called up again (call-up picker of the event pages).
   const remove = useActionMutation(deleteInjury, { invalidate: injuryInvalidation });
 
   return (

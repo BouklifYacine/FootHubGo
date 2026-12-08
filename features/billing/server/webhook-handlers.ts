@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 import { prisma } from "@/prisma";
 import type { Plan, SubscriptionPeriod } from "@/generated/prisma/client";
 import { getStripe } from "@/lib/stripe";
-import { cancellationJustScheduled, planOfStatus } from "../subscription-status";
+import { cancellationJustScheduled, otherSubscriptionKeepsPro, planOfStatus } from "../subscription-status";
 import { sendEmail } from "@/emails/send-email";
 import {
   SubscriptionCanceledEmail,
@@ -86,9 +86,19 @@ function setPlan(payer: Payer, plan: Plan, customerId?: string | null) {
   });
 }
 
+/**
+ * The end of the paid period as Stripe computed it (with this API version it sits on the
+ * subscription ITEM). Only when the subscription is unknown: one period from now.
+ */
+function periodEndOf(subscription: Stripe.Subscription | string | null, period: SubscriptionPeriod) {
+  if (!subscription || typeof subscription === "string") return endOfPeriod(period);
+  const end = subscription.cancel_at ?? subscription.items.data[0]?.current_period_end;
+  return end ? new Date(end * 1000) : endOfPeriod(period);
+}
+
 export async function handleCheckoutCompleted(event: Stripe.CheckoutSessionCompletedEvent) {
   const session = await getStripe().checkout.sessions.retrieve(event.data.object.id, {
-    expand: ["line_items"],
+    expand: ["line_items", "subscription"],
   });
 
   // Club checkouts (`startClubCheckout`) carry the club id. Older payment links carried a user id
@@ -116,7 +126,8 @@ export async function handleCheckoutCompleted(event: Stripe.CheckoutSessionCompl
   if (price?.type !== "recurring") return;
 
   const period = periodOf(price.id);
-  const subscription = { plan: "pro" as const, period, startDate: new Date(), endDate: endOfPeriod(period) };
+  // `endDate` is always written explicitly (no `@updatedAt`): Stripe's period end, not "now + 1 period".
+  const subscription = { plan: "pro" as const, period, startDate: new Date(), endDate: periodEndOf(session.subscription, period) };
 
   await prisma.$transaction([
     prisma.subscription.upsert({
@@ -183,15 +194,17 @@ export async function handleSubscriptionDeleted(event: Stripe.CustomerSubscripti
   const payer = await payerOfCustomer(customerId);
   if (!payer) return;
 
-  // Two checkouts finished for the same customer: the end of one of them is not the end of Pro.
+  // Two checkouts finished for the same customer (or a resubscription before the old one ended): the
+  // end of one of them is not the end of Pro while another one is active, trialing or past_due.
   if (customerId) {
-    const others = await getStripe().subscriptions.list({ customer: customerId, status: "active", limit: 1 });
-    if (others.data.some((subscription) => subscription.id !== event.data.object.id)) return;
+    const { data } = await getStripe().subscriptions.list({ customer: customerId, status: "all", limit: 100 });
+    if (otherSubscriptionKeepsPro(data, event.data.object.id)) return;
   }
 
+  // The Stripe customer is KEPT (no `null`): the club's next checkout reuses it.
   await prisma.$transaction([
     prisma.subscription.deleteMany({ where: subscriptionWhere(payer) }),
-    setPlan(payer, "free", null),
+    setPlan(payer, "free"),
   ]);
 
   await sendEmail({

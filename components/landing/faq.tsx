@@ -7,29 +7,34 @@ import {
 
 const questions = [
   {
-    question: "Comment commencer avec FootHubGo ?",
+    question: "C'est vraiment gratuit ?",
     answer:
-      "Créez un compte, puis créez votre club : vous devenez automatiquement entraîneur. Partagez ensuite le code d'invitation du club (12 caractères) à vos joueurs pour qu'ils rejoignent l'équipe.",
+      "Oui. FootHubGo est un projet personnel, gratuit pour le club, les coachs et les joueurs, sans limite de joueurs ni de sections. Il n'y a aucune formule payante.",
   },
   {
-    question: "Quelles fonctionnalités sont disponibles ?",
+    question: "Comment je commence ?",
     answer:
-      "Calendrier des entraînements et matchs, convocations et présences, statistiques joueurs et équipe, suivi des blessures, chat d'équipe en temps réel et notifications.",
+      "Crée ton compte, puis ton club et sa première section (par exemple « Seniors A ») : tu en deviens propriétaire et coach. Partage ensuite le lien d'invitation de la section à tes joueurs, par WhatsApp ou SMS : ils créent leur compte et rejoignent la section en un geste.",
   },
   {
     question: "Mes joueurs doivent-ils installer une application ?",
     answer:
-      "Non, FootHubGo fonctionne directement dans le navigateur, sur ordinateur comme sur mobile.",
+      "Non, FootHubGo marche dans le navigateur, sur téléphone comme sur ordinateur. Ceux qui le veulent l'ajoutent à l'écran d'accueil pour l'ouvrir comme une appli et recevoir les notifications (sur iPhone, c'est obligatoire pour les notifications : iOS 16.4 ou plus).",
   },
   {
-    question: "Qui paie l'abonnement ?",
+    question: "Qu'est-ce que je peux faire avec ?",
     answer:
-      "Le club : un seul abonnement, au mois ou à l'année, pour tout l'effectif. Les joueurs n'ont rien à payer. L'abonnement se résilie à tout moment et reste actif jusqu'à la fin de la période payée.",
+      "L'agenda (matchs, entraînements qui se répètent chaque semaine, événements du club), les convocations avec les dispos des joueurs, le jour de match (score, stats, temps de jeu, homme du match, covoiturage pour les matchs à l'extérieur), les sondages, le suivi des blessures et le chat en temps réel (club, section, messages privés et groupes).",
   },
   {
-    question: "De nouvelles fonctionnalités sont-elles prévues ?",
+    question: "Mon club a plusieurs équipes, ça marche ?",
     answer:
-      "Oui : sections (seniors, vétérans, loisir) dans un même club, temps de jeu, homme du match, covoiturage pour les matchs à l'extérieur et notifications sur téléphone sont au programme.",
+      "Oui : un club regroupe plusieurs sections (Seniors, Vétérans, Loisir…), chacune avec ses coachs, son agenda et son salon. Un membre peut être coach dans une section et joueur dans une autre.",
+  },
+  {
+    question: "Qui voit les blessures ?",
+    answer:
+      "Le joueur et ceux qui gèrent sa section (coachs, administrateurs du club). Les coéquipiers voient seulement qu'il est blessé, sans détail.",
   },
 ];
 

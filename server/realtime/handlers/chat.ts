@@ -12,7 +12,7 @@ import {
 
 type ChatSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
-/** Each join is a DB query: 30 per 10 seconds per socket. */
+/** Each join is a DB query: 30 per 10 seconds per user (all their sockets: opening tabs gives no extra budget). */
 const joinBudget = rateLimiter("socket-chat-join", { max: 30, windowMs: 10_000 });
 
 /** Minimum delay between two relayed "is typing" events of one socket in one conversation. */
@@ -37,7 +37,7 @@ export function registerChatHandlers(socket: ChatSocket) {
   socket.on("chat:join", async (rawConversationId, ack) => {
     const reply = typeof ack === "function" ? ack : () => {};
     const parsed = conversationIdSchema.safeParse(rawConversationId);
-    if (!parsed.success || !joinBudget.hit(socket.id).ok) return reply({ ok: false });
+    if (!parsed.success || !joinBudget.hit(userId).ok) return reply({ ok: false });
 
     try {
       // Throws (404) unless the user participates (team channel: is still in the team).
